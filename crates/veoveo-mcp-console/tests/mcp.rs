@@ -192,7 +192,7 @@ fn problem_with(status: StatusCode, title: &str, detail: &str, extensions: Value
         .into_response()
 }
 
-/// The Hub's answer to `POST /lore/{profile}/repositories` with `body`.
+/// The Hub's answer to `POST /lore/repositories` with `body`.
 fn created(body: &Value) -> Response {
     let name = body["name"].as_str().unwrap_or_default();
     let id = body["id"].as_str();
@@ -255,10 +255,10 @@ fn group(name: &str) -> Value {
 fn sharing(method: &Method, path: &str, body: &Value) -> Option<Response> {
     let segments: Vec<&str> = path.trim_start_matches('/').split('/').collect();
     let answer = match (method, segments.as_slice()) {
-        (&Method::GET, ["lore", _, "repositories", repository, "access"]) => {
+        (&Method::GET, ["lore", "repositories", repository, "access"]) => {
             axum::Json(access(repository)).into_response()
         }
-        (&Method::PUT, ["lore", _, "repositories", repository, "access"]) => {
+        (&Method::PUT, ["lore", "repositories", repository, "access"]) => {
             if body["person"] == json!(STRANGER) {
                 problem(
                     StatusCode::NOT_FOUND,
@@ -269,17 +269,17 @@ fn sharing(method: &Method, path: &str, body: &Value) -> Option<Response> {
                 axum::Json(access(repository)).into_response()
             }
         }
-        (&Method::GET, ["lore", _, "groups"]) => {
+        (&Method::GET, ["lore", "groups"]) => {
             axum::Json(json!({"groups": [group("flight")]})).into_response()
         }
-        (&Method::POST, ["lore", _, "groups"]) => (
+        (&Method::POST, ["lore", "groups"]) => (
             StatusCode::CREATED,
             axum::Json(json!({"id": GROUP_ID, "name": body["name"], "members": [
                 {"email": SELF, "name": "Me", "role": "owner"}
             ]})),
         )
             .into_response(),
-        (&Method::PUT, ["lore", _, "groups", name, "members"]) => {
+        (&Method::PUT, ["lore", "groups", name, "members"]) => {
             if body["person"] == json!(SELF) && body["role"] != json!("owner") {
                 problem(
                     StatusCode::CONFLICT,
@@ -290,10 +290,10 @@ fn sharing(method: &Method, path: &str, body: &Value) -> Option<Response> {
                 axum::Json(group(name)).into_response()
             }
         }
-        (&Method::DELETE, ["lore", _, "groups", "flight"]) => {
+        (&Method::DELETE, ["lore", "groups", "flight"]) => {
             axum::Json(json!({"groups": []})).into_response()
         }
-        (&Method::DELETE, ["lore", _, "groups", _]) => problem(
+        (&Method::DELETE, ["lore", "groups", _]) => problem(
             StatusCode::CONFLICT,
             "The group is a repository's one owner",
             "make a person or another group an owner of each repository the group owns, then delete it",
@@ -409,11 +409,11 @@ fn hub_routes(requests: Requests) -> Router {
         .route("/factory/{profile}/instance", get(hub_route))
         .route("/factory/{profile}/instances", get(hub_route))
         .route("/factory/{profile}/watch", any(hub_route))
-        .route("/lore/{profile}/repositories", any(hub_route))
-        .route("/lore/{profile}/repositories/{id}/access", any(hub_route))
-        .route("/lore/{profile}/groups", any(hub_route))
-        .route("/lore/{profile}/groups/{name}", any(hub_route))
-        .route("/lore/{profile}/groups/{name}/members", any(hub_route))
+        .route("/lore/repositories", any(hub_route))
+        .route("/lore/repositories/{id}/access", any(hub_route))
+        .route("/lore/groups", any(hub_route))
+        .route("/lore/groups/{name}", any(hub_route))
+        .route("/lore/groups/{name}/members", any(hub_route))
         .route("/selection/{profile}/{server}", any(hub_route))
         .route("/computer/status", get(hub_route))
         .route("/computer/restart", any(hub_route))
@@ -997,7 +997,7 @@ async fn create_repository_creates_one_the_caller_owns_through_the_hub() {
     assert_eq!(requests.len(), 4);
     for seen in &requests {
         assert_eq!(seen.method, Method::POST);
-        assert_eq!(seen.path, format!("/lore/{MESH_PROFILE}/repositories"));
+        assert_eq!(seen.path, "/lore/repositories");
         assert!(seen.query.is_empty());
     }
     assert_eq!(requests[0].body, Some(json!({"name": "hello"})));
@@ -1012,7 +1012,7 @@ async fn create_repository_creates_one_the_caller_owns_through_the_hub() {
 #[tokio::test]
 async fn sharing_reads_and_sets_a_repositorys_access_through_the_hub() {
     let (mesh, requests, _) = console(&[ConsolePermission::Use]).await;
-    let path = format!("/lore/{MESH_PROFILE}/repositories/{CREATED}/access");
+    let path = format!("/lore/repositories/{CREATED}/access");
 
     let read = call(&mesh, "repository_access", json!({"repository": CREATED}))
         .await
@@ -1155,16 +1155,13 @@ async fn groups_are_listed_created_and_changed_through_the_hub() {
     let requests = requests.lock().unwrap().clone();
     assert_eq!(requests.len(), 6);
     assert_eq!(requests[0].method, Method::GET);
-    assert_eq!(requests[0].path, format!("/lore/{MESH_PROFILE}/groups"));
+    assert_eq!(requests[0].path, "/lore/groups");
     assert_eq!(requests[1].method, Method::POST);
-    assert_eq!(requests[1].path, format!("/lore/{MESH_PROFILE}/groups"));
+    assert_eq!(requests[1].path, "/lore/groups");
     assert_eq!(requests[1].body, Some(json!({"name": "flight"})));
     for seen in &requests[2..4] {
         assert_eq!(seen.method, Method::PUT);
-        assert_eq!(
-            seen.path,
-            format!("/lore/{MESH_PROFILE}/groups/flight/members")
-        );
+        assert_eq!(seen.path, "/lore/groups/flight/members");
     }
     assert_eq!(
         requests[2].body,
@@ -1176,7 +1173,7 @@ async fn groups_are_listed_created_and_changed_through_the_hub() {
     );
     for (seen, name) in requests[4..].iter().zip(["flight", "owners"]) {
         assert_eq!(seen.method, Method::DELETE);
-        assert_eq!(seen.path, format!("/lore/{MESH_PROFILE}/groups/{name}"));
+        assert_eq!(seen.path, format!("/lore/groups/{name}"));
         assert_eq!(seen.body, None);
     }
     assert_as_the_caller(&requests);

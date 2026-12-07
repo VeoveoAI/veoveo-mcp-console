@@ -1,6 +1,6 @@
 //! `repository_access`, `share_repository`, `groups`, `create_group`, `set_group_member`
 //! and `delete_group`: who may reach a repository, and the groups people share
-//! repositories with, as the Hub answers its `/lore/{profile}` access and group routes.
+//! repositories with, as the Hub answers its `/lore` access and group routes.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

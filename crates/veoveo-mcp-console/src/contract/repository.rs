@@ -1,5 +1,5 @@
 //! `create_repository`: a Lore repository the caller creates and owns, as the Hub
-//! answers `POST /lore/{profile}/repositories`.
+//! answers `POST /lore/repositories`.
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 

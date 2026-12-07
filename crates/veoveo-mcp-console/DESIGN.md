@@ -57,13 +57,13 @@ The console answers these questions for an agent, as its user:
 | `logs(repository, branch, link?, since?, limit?)` | `status` without waiting, of the link's runner with `link`, then the log store | `Logs`: the sandbox's name and ID and its latest lines, oldest first, each with its time, its source (`stdout`, `stderr` or `denied`) and its text, and whether older lines were left out |
 | `select(server, branch \| null)` | `PUT /selection/{profile}/{server}` with `{"branch": …}`; `DELETE` when the branch is null | `Selection`: the server and its selected branch |
 | `watch(repository)` | `PUT /factory/{profile}/watch?repository=` | `Watching`: the repository |
-| `create_repository(name, id?)` | `POST /lore/{profile}/repositories` with `{"name": …}` and the optional `"id"` | `Repository`: its ID, name and clone `remote`, `<Lore remote>/<id>` |
-| `repository_access(repository)` | `GET /lore/{profile}/repositories/{id}/access` | `RepositoryAccess`: the repository and each person, by email and name, and group, by name, that may reach it, with its level, `reader`, `member` or `owner`, and the Lore actions it holds |
-| `share_repository(repository, person \| group, access)` | `PUT /lore/{profile}/repositories/{id}/access` with `{"person": …}` or `{"group": …}` and `{"access": …}`, one of `reader`, `member`, `owner` or `none` | `RepositoryAccess` after the change |
-| `groups()` | `GET /lore/{profile}/groups` | `Groups`: each group the caller belongs to, with its ID, its members by email and name and their roles |
-| `create_group(name)` | `POST /lore/{profile}/groups` with `{"name": …}` | `Group`: its ID and name, with the caller as its owner |
-| `set_group_member(group, person, role)` | `PUT /lore/{profile}/groups/{name}/members` with `{"person": …, "role": …}`, one of `member`, `owner` or `none` | `Group` after the change |
-| `delete_group(group)` | `DELETE /lore/{profile}/groups/{name}` | `Groups`: the caller's groups after the deletion |
+| `create_repository(name, id?)` | `POST /lore/repositories` with `{"name": …}` and the optional `"id"` | `Repository`: its ID, name and clone `remote`, `<Lore remote>/<id>` |
+| `repository_access(repository)` | `GET /lore/repositories/{id}/access` | `RepositoryAccess`: the repository and each person, by email and name, and group, by name, that may reach it, with its level, `reader`, `member` or `owner`, and the Lore actions it holds |
+| `share_repository(repository, person \| group, access)` | `PUT /lore/repositories/{id}/access` with `{"person": …}` or `{"group": …}` and `{"access": …}`, one of `reader`, `member`, `owner` or `none` | `RepositoryAccess` after the change |
+| `groups()` | `GET /lore/groups` | `Groups`: each group the caller belongs to, with its ID, its members by email and name and their roles |
+| `create_group(name)` | `POST /lore/groups` with `{"name": …}` | `Group`: its ID and name, with the caller as its owner |
+| `set_group_member(group, person, role)` | `PUT /lore/groups/{name}/members` with `{"person": …, "role": …}`, one of `member`, `owner` or `none` | `Group` after the change |
+| `delete_group(group)` | `DELETE /lore/groups/{name}` | `Groups`: the caller's groups after the deletion |
 | `computer(restart?)` | `GET /computer/status`; with `restart: true`, `POST /computer/restart` | `ComputerStatus`: the version the caller's Computer runs and the current one, whether an update is available and what it brings, a restart that runs or the last one's failure, a blocking cause, and an update installed since the caller was last told |
 
 ### Skills

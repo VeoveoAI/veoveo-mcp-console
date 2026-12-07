@@ -60,7 +60,7 @@ pub struct Problem {
     #[serde(default)]
     pub detail: Option<String>,
     /// The repository a refused or unfinished creation concerns, an extension member
-    /// of the Hub's problems for `POST /lore/{profile}/repositories`.
+    /// of the Hub's problems for `POST /lore/repositories`.
     #[serde(default)]
     pub id: Option<String>,
 }
@@ -204,17 +204,16 @@ impl Hub {
             .map(drop)
     }
 
-    /// `POST /lore/{profile}/repositories` with `{"name": …}` and the optional `"id"`:
+    /// `POST /lore/repositories` with `{"name": …}` and the optional `"id"`:
     /// the Hub creates the repository in Lore as the caller and makes the caller its
     /// owner.
     pub async fn create_repository(
         &self,
         client: &HubClient,
-        profile: &HubProfileId,
         name: &str,
         id: Option<&str>,
     ) -> Result<Repository, HubError> {
-        let url = self.route(&["lore", profile.as_str(), "repositories"], &[]);
+        let url = self.route(&["lore", "repositories"], &[]);
         let body = serde_json::to_vec(&CreateRepositoryBody { name, id })?;
         let answer = self
             .send(client, Method::POST, url, Some(body), CREATE_TIMEOUT)
@@ -222,50 +221,30 @@ impl Hub {
         decode(&answer)
     }
 
-    /// `GET /lore/{profile}/repositories/{id}/access`: who may reach `repository`.
+    /// `GET /lore/repositories/{id}/access`: who may reach `repository`.
     pub async fn repository_access(
         &self,
         client: &HubClient,
-        profile: &HubProfileId,
         repository: &str,
     ) -> Result<RepositoryAccess, HubError> {
-        let url = self.route(
-            &[
-                "lore",
-                profile.as_str(),
-                "repositories",
-                repository,
-                "access",
-            ],
-            &[],
-        );
+        let url = self.route(&["lore", "repositories", repository, "access"], &[]);
         let answer = self
             .send(client, Method::GET, url, None, REQUEST_MARGIN)
             .await?;
         decode(&answer)
     }
 
-    /// `PUT /lore/{profile}/repositories/{id}/access` with `{"person": …}` or
+    /// `PUT /lore/repositories/{id}/access` with `{"person": …}` or
     /// `{"group": …}` and `{"access": …}`: an owner sets or removes that access.
     pub async fn share_repository(
         &self,
         client: &HubClient,
-        profile: &HubProfileId,
         repository: &str,
         person: Option<&str>,
         group: Option<&str>,
         access: ShareAccess,
     ) -> Result<RepositoryAccess, HubError> {
-        let url = self.route(
-            &[
-                "lore",
-                profile.as_str(),
-                "repositories",
-                repository,
-                "access",
-            ],
-            &[],
-        );
+        let url = self.route(&["lore", "repositories", repository, "access"], &[]);
         let body = serde_json::to_vec(&AccessBody {
             person,
             group,
@@ -277,27 +256,18 @@ impl Hub {
         decode(&answer)
     }
 
-    /// `GET /lore/{profile}/groups`: the groups the caller belongs to.
-    pub async fn groups(
-        &self,
-        client: &HubClient,
-        profile: &HubProfileId,
-    ) -> Result<Groups, HubError> {
-        let url = self.route(&["lore", profile.as_str(), "groups"], &[]);
+    /// `GET /lore/groups`: the groups the caller belongs to.
+    pub async fn groups(&self, client: &HubClient) -> Result<Groups, HubError> {
+        let url = self.route(&["lore", "groups"], &[]);
         let answer = self
             .send(client, Method::GET, url, None, REQUEST_MARGIN)
             .await?;
         decode(&answer)
     }
 
-    /// `POST /lore/{profile}/groups` with `{"name": …}`: a group the caller owns.
-    pub async fn create_group(
-        &self,
-        client: &HubClient,
-        profile: &HubProfileId,
-        name: &str,
-    ) -> Result<Group, HubError> {
-        let url = self.route(&["lore", profile.as_str(), "groups"], &[]);
+    /// `POST /lore/groups` with `{"name": …}`: a group the caller owns.
+    pub async fn create_group(&self, client: &HubClient, name: &str) -> Result<Group, HubError> {
+        let url = self.route(&["lore", "groups"], &[]);
         let body = serde_json::to_vec(&GroupBody { name })?;
         let answer = self
             .send(client, Method::POST, url, Some(body), REQUEST_MARGIN)
@@ -305,17 +275,16 @@ impl Hub {
         decode(&answer)
     }
 
-    /// `PUT /lore/{profile}/groups/{name}/members` with `{"person": …, "role": …}`: an
+    /// `PUT /lore/groups/{name}/members` with `{"person": …, "role": …}`: an
     /// owner of the group sets or removes a membership.
     pub async fn set_group_member(
         &self,
         client: &HubClient,
-        profile: &HubProfileId,
         group: &str,
         person: &str,
         role: MemberRole,
     ) -> Result<Group, HubError> {
-        let url = self.route(&["lore", profile.as_str(), "groups", group, "members"], &[]);
+        let url = self.route(&["lore", "groups", group, "members"], &[]);
         let body = serde_json::to_vec(&MemberBody { person, role })?;
         let answer = self
             .send(client, Method::PUT, url, Some(body), REQUEST_MARGIN)
@@ -323,15 +292,10 @@ impl Hub {
         decode(&answer)
     }
 
-    /// `DELETE /lore/{profile}/groups/{name}`: an owner deletes the group; the caller's
+    /// `DELETE /lore/groups/{name}`: an owner deletes the group; the caller's
     /// groups after it.
-    pub async fn delete_group(
-        &self,
-        client: &HubClient,
-        profile: &HubProfileId,
-        group: &str,
-    ) -> Result<Groups, HubError> {
-        let url = self.route(&["lore", profile.as_str(), "groups", group], &[]);
+    pub async fn delete_group(&self, client: &HubClient, group: &str) -> Result<Groups, HubError> {
+        let url = self.route(&["lore", "groups", group], &[]);
         let answer = self
             .send(client, Method::DELETE, url, None, REQUEST_MARGIN)
             .await?;

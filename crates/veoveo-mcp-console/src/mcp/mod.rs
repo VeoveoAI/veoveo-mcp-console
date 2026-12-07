@@ -200,9 +200,9 @@ impl ConsoleMcp {
         request: CreateRepositoryRequest,
         context: RequestContext<RoleServer>,
     ) -> Result<Repository, ToolError> {
-        let (client, profile) = caller(&context)?;
+        let (client, _) = caller(&context)?;
         self.hub
-            .create_repository(&client, &profile, &request.name, request.id.as_deref())
+            .create_repository(&client, &request.name, request.id.as_deref())
             .await
             .map_err(|error| {
                 refused(
@@ -217,9 +217,9 @@ impl ConsoleMcp {
         request: RepositoryAccessRequest,
         context: RequestContext<RoleServer>,
     ) -> Result<RepositoryAccess, ToolError> {
-        let (client, profile) = caller(&context)?;
+        let (client, _) = caller(&context)?;
         self.hub
-            .repository_access(&client, &profile, &request.repository)
+            .repository_access(&client, &request.repository)
             .await
             .map_err(|error| {
                 refused(
@@ -234,11 +234,10 @@ impl ConsoleMcp {
         request: ShareRepositoryRequest,
         context: RequestContext<RoleServer>,
     ) -> Result<RepositoryAccess, ToolError> {
-        let (client, profile) = caller(&context)?;
+        let (client, _) = caller(&context)?;
         self.hub
             .share_repository(
                 &client,
-                &profile,
                 &request.repository,
                 request.person.as_deref(),
                 request.group.as_deref(),
@@ -258,9 +257,9 @@ impl ConsoleMcp {
         _: GroupsRequest,
         context: RequestContext<RoleServer>,
     ) -> Result<Groups, ToolError> {
-        let (client, profile) = caller(&context)?;
+        let (client, _) = caller(&context)?;
         self.hub
-            .groups(&client, &profile)
+            .groups(&client)
             .await
             .map_err(|error| refused(format_args!("your groups"), error))
     }
@@ -270,9 +269,9 @@ impl ConsoleMcp {
         request: CreateGroupRequest,
         context: RequestContext<RoleServer>,
     ) -> Result<Group, ToolError> {
-        let (client, profile) = caller(&context)?;
+        let (client, _) = caller(&context)?;
         self.hub
-            .create_group(&client, &profile, &request.name)
+            .create_group(&client, &request.name)
             .await
             .map_err(|error| refused(format_args!("creation of group `{}`", request.name), error))
     }
@@ -282,15 +281,9 @@ impl ConsoleMcp {
         request: SetGroupMemberRequest,
         context: RequestContext<RoleServer>,
     ) -> Result<Group, ToolError> {
-        let (client, profile) = caller(&context)?;
+        let (client, _) = caller(&context)?;
         self.hub
-            .set_group_member(
-                &client,
-                &profile,
-                &request.group,
-                &request.person,
-                request.role,
-            )
+            .set_group_member(&client, &request.group, &request.person, request.role)
             .await
             .map_err(|error| {
                 refused(
@@ -308,9 +301,9 @@ impl ConsoleMcp {
         request: DeleteGroupRequest,
         context: RequestContext<RoleServer>,
     ) -> Result<Groups, ToolError> {
-        let (client, profile) = caller(&context)?;
+        let (client, _) = caller(&context)?;
         self.hub
-            .delete_group(&client, &profile, &request.group)
+            .delete_group(&client, &request.group)
             .await
             .map_err(|error| refused(format_args!("deletion of group `{}`", request.group), error))
     }
