@@ -58,6 +58,16 @@ pub struct InstanceStatus {
     /// installation does not grant its repository, so the sandbox runs without them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ungranted_providers: Vec<String>,
+    /// Who the Hub watches the repository as, and why the last subscription as them
+    /// failed; none while nobody watches it, when no push reaches the instance. While the
+    /// last subscription failed, the Hub keeps subscribing again unless it issues the
+    /// watcher no token, and a push made meanwhile is applied once a subscription holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub watch: Option<WatchStatus>,
+    /// Why the branch's latest push could not be read, until a later push is read; the
+    /// instance keeps serving what it last applied.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prepare_failure: Option<PrepareFailure>,
     /// For a runner: its link, the linked repository, the branch of it the link tracks
     /// and the revision of that branch the Hub last applied.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -96,6 +106,18 @@ pub struct TrackedBranch {
     pub id: String,
     /// Its name, as the Hub last read it.
     pub name: String,
+}
+
+/// Why the Hub could not read a branch's push.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PrepareFailure {
+    /// The pushed revision.
+    pub revision: String,
+    /// Who pushed it, as whom the Hub read it.
+    pub pusher: String,
+    /// Why it could not be read.
+    pub message: String,
 }
 
 /// Who the Hub watches a repository as, and why the last subscription as them failed.

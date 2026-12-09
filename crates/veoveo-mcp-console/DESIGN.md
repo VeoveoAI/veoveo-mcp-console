@@ -54,7 +54,7 @@ The console answers these questions for an agent, as its user:
 | Tool | Hub route | Result |
 |---|---|---|
 | `factory(scope?)` | `GET /factory/{profile}/instances?scope=`, `own` by default | `FactoryState`: the factory as the Hub's [inventory](https://github.com/VeoveoAI/veoveo-hub/blob/main/crates/veoveo-hub/DESIGN.md#factory-inventory) answers it |
-| `status(repository, branch, link?, wait?)` | `GET /factory/{profile}/instance?repository=&branch=&wait=`, with `&link=` for a link's runner | `InstanceStatus`: deployment, workspace, sandbox name and ID, OpenShell's phase, exit code, restart count and conditions, the applied and serving revision, the Hub's last failure, any warning and the requested providers the repository is not granted; for a runner also its link, linked repository, tracked branch by ID and name and the linked revision applied, `linkedWatch` and `runnerFailure` |
+| `status(repository, branch, link?, wait?)` | `GET /factory/{profile}/instance?repository=&branch=&wait=`, with `&link=` for a link's runner | `InstanceStatus`: deployment, workspace, sandbox name and ID, OpenShell's phase, exit code, restart count and conditions, the applied and serving revision, the Hub's last failure, any warning, the requested providers the repository is not granted, `watch` and `prepareFailure`; for a runner also its link, linked repository, tracked branch by ID and name and the linked revision applied, `linkedWatch` and `runnerFailure` |
 | `logs(repository, branch, link?, since?, limit?)` | `status` without waiting, of the link's runner with `link`, then the log store | `Logs`: the sandbox's name and ID and its latest lines, oldest first, each with its time, its source (`stdout`, `stderr` or `denied`) and its text, and whether older lines were left out |
 | `select(server, branch \| null)` | `PUT /selection/{profile}/{server}` with `{"branch": …}`; `DELETE` when the branch is null | `Selection`: the server and its selected branch |
 | `watch(repository)` | `PUT /factory/{profile}/watch?repository=` | `Watching`: the repository |
@@ -158,7 +158,13 @@ naming its ID holds nothing from the next call, since no group is given that ID 
 The Hub refuses the deletion while the group is the one owner of a repository.
 
 `InstanceStatus` follows the Hub's answer and reads only the fields it names; a phase
-or stage it does not know fails the call with the Hub's value.
+or stage it does not know fails the call with the Hub's value. `watch` is who the Hub
+watches the repository as and why the last subscription as them failed, absent while
+nobody watches it; while it failed the Hub keeps subscribing again, unless it issues the
+watcher no token, and a push made meanwhile is applied once a subscription holds.
+`prepareFailure` is the latest push the Hub could not read, by revision and pusher, and
+why; the instance keeps serving what it applied until a later push is read. Together
+they say why a push does not reach an instance whose sandbox looks healthy.
 
 `status` with `link` reports the runner of that link at the top level of the branch: the
 instance that runs the branch's program over the linked repository's tracked branch.

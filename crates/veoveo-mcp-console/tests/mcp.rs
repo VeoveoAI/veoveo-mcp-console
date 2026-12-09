@@ -118,7 +118,16 @@ fn instance() -> Value {
         "servingRevision": null,
         "failed": null,
         "warning": "3 instances above the cap of 2",
-        "ungrantedProviders": ["vv-factory-mail"]
+        "ungrantedProviders": ["vv-factory-mail"],
+        "watch": {
+            "watcher": "https://idp.example#owner",
+            "failed": "Lore refused to subscribe: PermissionDenied: Not allowed"
+        },
+        "prepareFailure": {
+            "revision": "d".repeat(64),
+            "pusher": "https://idp.example#carol",
+            "message": "Lore refused to read the revision: NotFound"
+        }
     })
 }
 
@@ -151,7 +160,6 @@ fn runner(link: &str) -> Value {
         "trackedBranch": {"id": TRACKED, "name": "main"},
         "linkedRevision": "b".repeat(64)
     });
-    // Fields the console does not report pass by.
     runner["watch"] = json!({"watcher": "https://idp.example#owner", "failed": null});
     runner["prepareFailure"] = Value::Null;
     if link == FAILING_LINK {
@@ -747,6 +755,23 @@ async fn status_asks_the_hub_as_the_caller_and_waits_at_most_a_minute() {
     assert_eq!(status["servingRevision"], Value::Null);
     assert_eq!(status["warning"], "3 instances above the cap of 2");
     assert_eq!(status["ungrantedProviders"], json!(["vv-factory-mail"]));
+    // Why pushes do not reach the instance: the watch's last subscription failed, and the
+    // latest push could not be read.
+    assert_eq!(
+        status["watch"],
+        json!({
+            "watcher": "https://idp.example#owner",
+            "failed": "Lore refused to subscribe: PermissionDenied: Not allowed"
+        })
+    );
+    assert_eq!(
+        status["prepareFailure"],
+        json!({
+            "revision": "d".repeat(64),
+            "pusher": "https://idp.example#carol",
+            "message": "Lore refused to read the revision: NotFound"
+        })
+    );
 
     call(
         &mesh,
@@ -810,10 +835,14 @@ async fn status_of_a_link_reports_its_runner() {
         json!({"watcher": "https://idp.example#bob", "failed": null})
     );
     assert!(status.get("runnerFailure").is_none(), "{status}");
-    for unreported in ["watch", "prepareFailure", "ungrantedProviders", "warning"] {
+    assert_eq!(
+        status["watch"],
+        json!({"watcher": "https://idp.example#owner", "failed": null})
+    );
+    for absent in ["prepareFailure", "ungrantedProviders", "warning"] {
         assert!(
-            status.get(unreported).is_none() || status[unreported].is_null(),
-            "{unreported}: {status}"
+            status.get(absent).is_none() || status[absent].is_null(),
+            "{absent}: {status}"
         );
     }
 

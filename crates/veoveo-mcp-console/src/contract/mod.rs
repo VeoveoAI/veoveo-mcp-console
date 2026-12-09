@@ -33,8 +33,8 @@ pub use sharing::{
     SetGroupMemberRequest, ShareAccess, ShareRepositoryRequest, Subject,
 };
 pub use status::{
-    Condition, Failure, InstanceStatus, Phase, RunnerFailure, RunnerStatus, SandboxStatus, Stage,
-    StatusRequest, TrackedBranch, WatchStatus,
+    Condition, Failure, InstanceStatus, Phase, PrepareFailure, RunnerFailure, RunnerStatus,
+    SandboxStatus, Stage, StatusRequest, TrackedBranch, WatchStatus,
 };
 
 /// The console as the provider of its tools.

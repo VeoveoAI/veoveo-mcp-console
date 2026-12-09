@@ -28,6 +28,11 @@ the person's grant on the repository; a repository you just created with
    then the sandbox's `conditions`, `exitCode` and `restartCount`; then any `warning`;
    and `ungrantedProviders`, the providers the branch asked for that its repository is
    not granted. For the program's own output, follow the skill `read-instance-logs`.
+5. When `appliedRevision` is not your push, the Hub has not applied it: `watch.failed`
+   says why its subscription to the repository failed, and `prepareFailure` why your push
+   could not be read. A failed watch recovers on its own once Lore admits the watcher
+   again; when the Hub no longer issues the watcher a token, someone with access calls
+   `console__watch`.
 
 A status of 404 means the Hub has no instance of that branch: check that the repository
 is watched and that the branch has an executable `openshell/run`.
