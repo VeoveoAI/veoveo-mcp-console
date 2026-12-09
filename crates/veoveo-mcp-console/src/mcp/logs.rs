@@ -214,7 +214,7 @@ mod tests {
 
     #[test]
     fn the_query_endpoint_is_under_the_base() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = veoveo_hub_sdk::tls::install();
         let store = LogStore::new(
             &url::Url::parse("http://victorialogs.veoveo-system.svc.cluster.local:9428").unwrap(),
             reqwest::Client::new(),

@@ -546,7 +546,7 @@ async fn log_store() -> (url::Url, Queries) {
 /// The console on a mesh whose user holds `granted`, with the fake Hub routes and log
 /// store.
 async fn console(granted: &[ConsolePermission]) -> (RunningMesh, Requests, Queries) {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = veoveo_hub_sdk::tls::install();
     let mut mesh = TestMesh::bind().await;
     let requests = Requests::default();
     let (store, queries) = log_store().await;
@@ -630,7 +630,7 @@ async fn factory_reads_the_hub_as_the_caller_at_the_scope_asked() {
 
 #[tokio::test]
 async fn the_factory_app_is_listed_and_its_tools_are_linked_to_it() {
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = veoveo_hub_sdk::tls::install();
     let hub = Hub::new(
         &url::Url::parse("http://127.0.0.1:9").unwrap(),
         reqwest::Client::new(),
@@ -1438,7 +1438,7 @@ async fn versions(version: Arc<Mutex<Value>>) -> url::Url {
 #[tokio::test]
 async fn the_computer_tool_names_the_current_version_and_follows_it() {
     use veoveo_mcp_console::mcp::computer;
-    let _ = rustls::crypto::ring::default_provider().install_default();
+    let _ = veoveo_hub_sdk::tls::install();
     let version = Arc::new(Mutex::new(
         json!({"version": RUNNING, "summary": "The first edition"}),
     ));

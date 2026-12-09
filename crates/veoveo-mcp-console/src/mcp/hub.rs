@@ -400,7 +400,7 @@ mod tests {
 
     #[test]
     fn routes_encode_each_segment_at_the_issuers_origin() {
-        let _ = rustls::crypto::ring::default_provider().install_default();
+        let _ = veoveo_hub_sdk::tls::install();
         let hub = Hub::new(
             &url::Url::parse("http://vv-hub.internal:8080/ignored?x=1").unwrap(),
             reqwest::Client::new(),
