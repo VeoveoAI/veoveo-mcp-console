@@ -12,8 +12,10 @@ holds the authority and decides every call.
 
 - Identity: slug `console` in `veoveo_mcp_console::SLUG`, MCP `/console/mcp`, port
   8805. Every other spelling of the slug derives from that constant.
-- One permission, `console.use`, which the installation grants to every member. The
-  server adds no checks of its own.
+- `console.use` admits the tools and Factory App. `console.logs.read` admits the Logs
+  App and app origin for administrators with the applicable risks.
+- `console.audit.read` admits the Audit App and its App-only read tools. The Hub
+  separately authorizes the caller and partition on the audit API.
 - Owns the schema `console`, which the Hub creates, and keeps no tables; the database
   connection holds the process instance only.
 - Every tool calls the Hub's own routes for its caller through `mcp::hub::Hub` with
@@ -28,6 +30,9 @@ holds the authority and decides every call.
 - `logs` reads `status` first as its access check, then queries the log store by the
   sandbox ID that status names, without credentials. Keep it one query by the
   `openshell.ai/boundary-pair` label.
+- The Logs app origin serves the native VictoriaLogs UI and a fixed list of
+  read-only endpoints at the configured store. It never forwards browser or Hub
+  credentials. The private service mount cannot serve them.
 - Ready `Routes` bind typed tool requests to their output and permission. Discovery,
   registration, annotations and dispatch derive from those routes.
 

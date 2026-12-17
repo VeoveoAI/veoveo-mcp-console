@@ -3,6 +3,7 @@
 use veoveo_hub_sdk::calls::ProviderContract;
 use veoveo_types::ServerSlug;
 
+mod audit;
 mod computer;
 mod factory;
 mod logs;
@@ -12,6 +13,10 @@ mod selection;
 mod sharing;
 mod status;
 
+pub use audit::{
+    AuditEntry, AuditPage, AuditPartitions, AuditPartitionsRequest, AuditRecords,
+    AuditRecordsRequest, AuditView, AuditViewRequest,
+};
 pub use computer::{
     ComputerRequest, ComputerStatus, ComputerVersion, ImageChange, NetworkRule, Restart,
     RestartFailure, Updated, WhatsNew,

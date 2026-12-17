@@ -86,11 +86,14 @@ mod tests {
     }
 
     #[test]
-    fn the_setup_lists_only_the_hosts_documents_and_the_app() {
+    fn the_setup_lists_only_the_hosts_documents_and_the_apps() {
         let setup = &*super::SERVER_SETUP;
         assert!(setup.resources().iter().all(|resource| {
             let address = resource.address().as_str();
-            address.starts_with("console://") || address == "ui://console/factory"
+            address.starts_with("console://")
+                || address == "ui://console/factory"
+                || address == super::super::app::LOGS_APP_URI
+                || address == super::super::audit::URI
         }),);
     }
 }

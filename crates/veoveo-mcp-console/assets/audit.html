@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Audit</title>
+<style>
+:root {
+  --bg: var(--color-background-primary, #ffffff);
+  --soft: var(--color-background-secondary, #f3f4f6);
+  --fg: var(--color-text-primary, #16181d);
+  --muted: var(--color-text-secondary, #5b616e);
+  --line: var(--color-border-primary, #d9dde5);
+  --accent: var(--color-text-info, #245ac0);
+  --danger: var(--color-text-danger, #a72130);
+  --mono: var(--font-mono, ui-monospace, monospace);
+}
+[data-theme="dark"] {
+  --bg: var(--color-background-primary, #141619);
+  --soft: var(--color-background-secondary, #20242a);
+  --fg: var(--color-text-primary, #eaecf1);
+  --muted: var(--color-text-secondary, #a3a9b4);
+  --line: var(--color-border-primary, #3b424d);
+  --accent: var(--color-text-info, #8eb5ff);
+  --danger: var(--color-text-danger, #ffa0a8);
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; color: var(--fg); background: var(--bg); font: 14px/1.5 var(--font-sans, system-ui, sans-serif); }
+main { max-width: 1500px; margin: 0 auto; padding: 16px; }
+h1, h2 { margin: 0; font-size: 16px; font-weight: 600; }
+header, footer, .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; margin: 14px 0; }
+label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; min-width: 0; }
+input, select, button { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; }
+input, select { width: 100%; min-width: 0; font-size: 13px; }
+button { cursor: pointer; white-space: nowrap; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--bg); }
+button:hover, :focus-visible { border-color: var(--accent); outline-color: var(--accent); }
+button:disabled { cursor: default; opacity: .55; }
+.table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 10px; }
+table { width: 100%; border-collapse: collapse; }
+th, td { padding: 9px 10px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { background: var(--soft); font-size: 12px; font-weight: 600; color: var(--muted); }
+tr:last-child td { border-bottom: 0; }
+td:nth-child(1) { white-space: nowrap; font-variant-numeric: tabular-nums; }
+td:nth-child(2), td:nth-child(4), td:nth-child(5) { font: 12px/1.5 var(--mono); overflow-wrap: anywhere; min-width: 110px; max-width: 28ch; }
+td[data-outcome="denied"], td[data-outcome="failure"] { color: var(--danger); }
+td button { padding: 3px 7px; font-size: 12px; }
+footer { margin-top: 12px; color: var(--muted); font-size: 12px; }
+#error { margin: 10px 0; color: var(--danger); overflow-wrap: anywhere; }
+dialog { color: var(--fg); background: var(--bg); border: 1px solid var(--line); padding: 16px; border-radius: 14px; width: min(690px, 92vw); max-height: 85vh; }
+dialog::backdrop { background: rgb(0 0 0 / .4); }
+.dialog-head form { display: flex; margin: 0; }
+dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; }
+dt { color: var(--muted); }
+dd { margin: 0; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); }
+pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Audit</h1>
+    <button id="open-logs" hidden>Open Logs</button>
+  </header>
+  <form id="filters">
+    <label>Partition <select name="partition" disabled></select></label>
+    <label>Time range
+      <select name="range">
+        <option value="1">Last hour</option>
+        <option value="24" selected>Last 24 hours</option>
+        <option value="168">Last 7 days</option>
+        <option value="720">Last 30 days</option>
+      </select>
+    </label>
+    <label>Outcome
+      <select name="outcome">
+        <option value="">Any outcome</option>
+        <option value="success">Success</option>
+        <option value="denied">Denied</option>
+        <option value="failure">Failure</option>
+        <option value="unknown">Unknown</option>
+      </select>
+    </label>
+    <label>Class <input name="class" placeholder="e.g. hub.authentication" maxlength="128"></label>
+    <label>Actor ID <input name="actor" maxlength="2048"></label>
+    <label>Target URI <input name="target" maxlength="2048"></label>
+    <label>Trace ID <input name="trace" maxlength="32"></label>
+    <button class="primary" id="search" type="submit" disabled>Search</button>
+  </form>
+  <p id="error" role="alert" hidden></p>
+  <div class="table-wrap">
+    <table aria-label="Audit records">
+      <thead><tr><th scope="col">Time (UTC)</th><th scope="col">Class</th><th scope="col">Outcome</th><th scope="col">Actor</th><th scope="col">Target</th><th scope="col">Record</th></tr></thead>
+      <tbody id="records"></tbody>
+    </table>
+  </div>
+  <footer>
+    <span id="status" role="status">Loading audit partitions…</span>
+    <button id="more" hidden>Load more</button>
+  </footer>
+  <dialog id="details" aria-labelledby="detail-title">
+    <div class="dialog-head">
+      <h2 id="detail-title">Audit record</h2>
+      <form method="dialog"><button>Close</button></form>
+    </div>
+    <dl id="metadata"></dl>
+    <button id="trace-logs" hidden>View trace in Logs</button>
+    <p id="trace-error" role="alert" hidden></p>
+    <h2>Event detail</h2>
+    <pre id="detail-content"></pre>
+  </dialog>
+</main>
+<script>/*veoveoApp*/</script>
+<script>
+(() => {
+  const el = (id) => document.getElementById(id);
+  const filters = el("filters");
+  const partitionSelect = filters.elements.namedItem("partition");
+  const receipts = new Map();
+  let partitions = [], query = null, cursor = null, count = 0, generation = 0, busy = false;
+  let selectedRecord = null;
+
+  function error(message) {
+    el("error").textContent = message || "";
+    el("error").hidden = !message;
+  }
+
+  function showRecord(entry) {
+    selectedRecord = entry;
+    el("metadata").replaceChildren();
+    for (const [label, value] of [
+      ["Time (UTC)", entry.occurredAt],
+      ["Class", entry.class],
+      ["Outcome", entry.outcome],
+      ["Reason", entry.reason],
+      ["Actor", entry.actor],
+      ["Target", entry.target],
+      ["Acting server", entry.via?.server],
+      ["Acting task", entry.via?.task],
+      ["Source IP", entry.sourceIp],
+      ["Record ID", entry.id],
+      ["Request ID", entry.requestId],
+      ["Trace ID", entry.traceId],
+    ]) {
+      if (value == null) continue;
+      const term = document.createElement("dt");
+      const field = document.createElement("dd");
+      term.textContent = label;
+      field.textContent = value;
+      el("metadata").append(term, field);
+    }
+    el("detail-content").textContent = JSON.stringify(entry.detail, null, 2);
+    el("trace-logs").hidden = true;
+    el("trace-error").hidden = true;
+    el("details").showModal();
+    void canOpenLogs().then((allowed) => {
+      if (selectedRecord === entry) el("trace-logs").hidden = !allowed;
+    });
+  }
+
+  function renderRow(entry) {
+    const row = document.createElement("tr");
+    const timestamp = document.createElement("time");
+    timestamp.dateTime = entry.occurredAt;
+    timestamp.textContent = entry.occurredAt.replace("T", " ").replace(/\.\d+Z$/, "Z");
+    const time = document.createElement("td");
+    time.append(timestamp);
+    row.append(time);
+    for (const key of ["class", "outcome", "actor", "target"]) {
+      const cell = document.createElement("td");
+      cell.textContent = entry[key] || "—";
+      if (key === "outcome") cell.dataset.outcome = entry[key];
+      row.append(cell);
+    }
+    const control = document.createElement("td");
+    const details = document.createElement("button");
+    details.textContent = "Details";
+    details.addEventListener("click", () => showRecord(entry));
+    control.append(details);
+    row.append(control);
+    return row;
+  }
+
+  async function openView(partition, key) {
+    const opened = await veoveoApp.tool("audit_open_view", { partition });
+    receipts.set(key, opened.view);
+    return opened.view;
+  }
+
+  async function page(current, next) {
+    const key = JSON.stringify(current.partition);
+    let view = receipts.get(key) || await openView(current.partition, key);
+    const read = () => veoveoApp.tool("audit_records", { ...current, cursor: next, view: view.id });
+    let result = await read();
+    if (result.kind === "view_expired") {
+      view = await openView(current.partition, key);
+      result = await read();
+    }
+    if (result.kind !== "page") throw new Error("The audit view expired. Search again.");
+    return result.page;
+  }
+
+  async function load(current, next, version) {
+    busy = true;
+    el("more").disabled = true;
+    error(null);
+    el("status").textContent = "Loading audit records…";
+    try {
+      const result = await page(current, next);
+      if (version !== generation) return;
+      for (const entry of result.records) el("records").append(renderRow(entry));
+      count += result.records.length;
+      cursor = result.next;
+      el("status").textContent = count === 0 ? "No records match this search."
+        : `${count} record${count === 1 ? "" : "s"}${cursor ? " shown" : ""}`;
+    } catch (failure) {
+      if (version !== generation) return;
+      error(failure.message);
+      el("status").textContent = count ? `${count} records shown` : "Audit records unavailable";
+    } finally {
+      if (version === generation) {
+        busy = false;
+        el("more").hidden = !cursor;
+        el("more").disabled = false;
+      }
+    }
+  }
+
+  function search() {
+    const partition = partitions[Number(partitionSelect.value)];
+    if (!partition) return;
+    const input = new FormData(filters);
+    const until = new Date();
+    const from = new Date(until.getTime() - Number(input.get("range")) * 3_600_000);
+    query = { partition, from: from.toISOString(), until: until.toISOString() };
+    for (const name of ["class", "actor", "target", "outcome", "trace"]) {
+      query[name] = input.get(name).trim() || null;
+    }
+    count = 0;
+    cursor = null;
+    el("records").replaceChildren();
+    el("more").hidden = true;
+    if (el("details").open) el("details").close();
+    selectedRecord = null;
+    void load(query, null, ++generation);
+  }
+
+  async function canOpenLogs() {
+    try {
+      let next;
+      do {
+        const catalog = await veoveoApp.request("resources/list", next ? { cursor: next } : {});
+        if (catalog.resources.some((resource) => resource.uri === "ui://console/logs")) {
+          return true;
+        }
+        next = catalog.nextCursor;
+      } while (next);
+    } catch {}
+    return false;
+  }
+
+  filters.addEventListener("submit", (event) => { event.preventDefault(); search(); });
+  partitionSelect.addEventListener("change", search);
+  el("more").addEventListener("click", () => {
+    if (!busy && query && cursor) void load(query, cursor, generation);
+  });
+  el("open-logs").addEventListener("click", () => {
+    void veoveoApp.openLink("/apps/console/logs").catch((failure) => error(failure.message));
+  });
+  el("trace-logs").addEventListener("click", () => {
+    if (!selectedRecord) return;
+    const query = new URLSearchParams({ trace: selectedRecord.traceId, at: selectedRecord.occurredAt });
+    void veoveoApp.openLink(`/apps/console/logs?${query}`).catch((failure) => {
+      el("trace-error").textContent = failure.message;
+      el("trace-error").hidden = false;
+    });
+  });
+  el("details").addEventListener("close", () => {
+    selectedRecord = null;
+    el("metadata").replaceChildren();
+    el("detail-content").textContent = "";
+    el("trace-error").textContent = "";
+  });
+
+  async function start() {
+    await veoveoApp.connect("Audit");
+    void canOpenLogs().then((allowed) => { el("open-logs").hidden = !allowed; });
+    const listed = await veoveoApp.tool("audit_partitions", {});
+    partitions = listed.partitions;
+    if (partitions.length === 0) {
+      el("status").textContent = "No audit partitions available.";
+      return;
+    }
+    partitions.forEach((partition, index) => {
+      const label = partition.kind === "installation" ? "Installation" : `Tenant ${partition.tenant}`;
+      partitionSelect.add(new Option(label, String(index)));
+    });
+    partitionSelect.disabled = false;
+    el("search").disabled = false;
+    search();
+  }
+  void start().catch((failure) => {
+    error(failure.message);
+    el("status").textContent = "Audit records unavailable";
+  });
+})();
+</script>
+</body>
+</html>

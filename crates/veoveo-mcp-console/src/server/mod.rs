@@ -4,6 +4,7 @@
 //! process instance is what the Hub reads its health from. Process stop preserves
 //! native resume credentials.
 mod config;
+mod logs_app;
 mod registration;
 
 use std::{net::SocketAddr, sync::Arc};
@@ -102,6 +103,10 @@ async fn serve(
         http.clone(),
     )?;
     let logs = LogStore::new(&args.log_store_url, http.clone())?;
+    let origin = registration
+        .app_origin()
+        .context("the Hub issued no Console app origin")?;
+    let browser_logs = logs_app::router(&args.log_store_url, origin)?;
     // The `computer` tool's description follows the current Computer version.
     let follower = tokio::spawn(mcp::computer::follow(hub.clone()));
     let grant = registration
@@ -126,6 +131,8 @@ async fn serve(
         .internal_trust(registration.access_tokens(), http.clone())?
         .calls(calls)
         .handler(move || Hosted::new(ConsoleMcp::new(hub.clone(), logs.clone())))
+        .app_origin(Some(origin.clone()))
+        .authenticated_routes(browser_logs)
         // The SDK's anonymous /readyz is installed only after native registration and
         // the database connection succeeded.
         .readiness(move || {

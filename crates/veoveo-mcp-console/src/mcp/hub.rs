@@ -8,11 +8,13 @@ use reqwest::{
     header::{ACCEPT, CONTENT_TYPE},
 };
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use veoveo_audit_contract::{AuditPartition, AuditQuery, AuditRecordId};
 use veoveo_hub_sdk::{HubProfileId, client::CallError, client::HubClient};
 
 use crate::contract::{
-    ComputerStatus, ComputerVersion, FactoryScope, FactoryState, Group, Groups, InstanceStatus,
-    MemberRole, Repository, RepositoryAccess, ShareAccess,
+    AuditPartitions, AuditRecords, AuditView, ComputerStatus, ComputerVersion, FactoryScope,
+    FactoryState, Group, Groups, InstanceStatus, MemberRole, Repository, RepositoryAccess,
+    ShareAccess,
 };
 
 /// The longest `status` waits for an instance to settle, as the Hub bounds it.
@@ -344,6 +346,79 @@ impl Hub {
         decode(&body)
     }
 
+    /// Audit partitions visible to the caller.
+    pub async fn audit_partitions(
+        &self,
+        client: &HubClient,
+        profile: &HubProfileId,
+    ) -> Result<AuditPartitions, HubError> {
+        let url = self.audit_route(profile, "partitions", &[]);
+        let answer = self
+            .send(client, Method::GET, url, None, REQUEST_MARGIN)
+            .await?;
+        Ok(AuditPartitions {
+            partitions: decode(&answer)?,
+        })
+    }
+
+    /// Open a view and let the Hub commit its audit receipt.
+    pub async fn audit_open_view(
+        &self,
+        client: &HubClient,
+        profile: &HubProfileId,
+        partition: &AuditPartition,
+    ) -> Result<AuditView, HubError> {
+        let url = self.audit_route(profile, "views", &[]);
+        let body = serde_json::to_vec(partition)?;
+        let answer = self
+            .send(client, Method::POST, url, Some(body), REQUEST_MARGIN)
+            .await?;
+        Ok(AuditView {
+            view: decode(&answer)?,
+        })
+    }
+
+    /// A record page. Only the Hub's expired-view response permits opening a new receipt.
+    pub async fn audit_records(
+        &self,
+        client: &HubClient,
+        profile: &HubProfileId,
+        view: AuditRecordId,
+        query: &AuditQuery,
+    ) -> Result<AuditRecords, HubError> {
+        let query = serde_json::to_string(query)?;
+        let url = self.audit_route(
+            profile,
+            "records",
+            &[("query", &query), ("view", &view.to_string())],
+        );
+        match self
+            .send(client, Method::GET, url, None, REQUEST_MARGIN)
+            .await
+        {
+            Ok(answer) => Ok(AuditRecords::Page {
+                page: decode(&answer)?,
+            }),
+            Err(HubError::Answered {
+                status: StatusCode::GONE,
+                ..
+            }) => Ok(AuditRecords::ViewExpired),
+            Err(error) => Err(error),
+        }
+    }
+
+    fn audit_route(
+        &self,
+        profile: &HubProfileId,
+        operation: &str,
+        query: &[(&str, &str)],
+    ) -> url::Url {
+        self.route(
+            &["admin", profile.as_str(), "console", "audit", operation],
+            query,
+        )
+    }
+
     /// The Hub route of `segments`, each percent-encoded as one path segment.
     fn route(&self, segments: &[&str], query: &[(&str, &str)]) -> url::Url {
         let mut url = self.base.clone();
@@ -377,9 +452,13 @@ impl Hub {
         if let Some(body) = body {
             request = request.header(CONTENT_TYPE, "application/json").body(body);
         }
-        let response = request.send().await?;
+        let response = request.send().await.map_err(reqwest::Error::without_url)?;
         let status = response.status();
-        let body = response.bytes().await?.to_vec();
+        let body = response
+            .bytes()
+            .await
+            .map_err(reqwest::Error::without_url)?
+            .to_vec();
         if status.is_success() {
             return Ok(body);
         }

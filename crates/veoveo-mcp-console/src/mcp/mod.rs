@@ -3,6 +3,7 @@
 //! reports the Hub's answer; a refusal is the tool's error. `logs` reads the log store
 //! for the sandbox the Hub's status names.
 mod app;
+mod audit;
 pub mod computer;
 mod declarations;
 pub mod hub;
@@ -460,7 +461,7 @@ static ROUTES: LazyLock<Routes<ConsoleMcp>> = LazyLock::new(|| {
         )
         .calls_hub()
         .descriptions(computer::DESCRIPTIONS.clone());
-    app::register(routes).build()
+    audit::register(app::register(routes)).build()
 });
 
 impl DomainServer for ConsoleMcp {
@@ -492,7 +493,7 @@ mod tests {
                 .iter()
                 .map(|permission| permission.permission.as_str())
                 .collect::<Vec<_>>(),
-            ["console.use"]
+            ["console.audit.read", "console.logs.read", "console.use"]
         );
     }
 }

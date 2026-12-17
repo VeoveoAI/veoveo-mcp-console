@@ -70,6 +70,8 @@ const LORE_REMOTE: &str = "https://lore.veoveo.example";
 /// The version the fake Hub's Computer runs, and the current one.
 const RUNNING: &str = "3f2a9c0d1e4b";
 const CURRENT: &str = "8b1c2d3e4f5a";
+const AUDIT_VIEW: &str = "019a5b30-0000-7000-8000-0000000000a1";
+const AUDIT_ROW: &str = "019a5b30-0000-7000-8000-0000000000a2";
 
 /// The fake Hub's answer for the caller's Computer: an update is available, or with
 /// `restarting`, the restart to it runs.
@@ -339,7 +341,7 @@ async fn hub_route(
     requests.lock().unwrap().push(Seen {
         method: method.clone(),
         path: uri.path().to_owned(),
-        query,
+        query: query.clone(),
         body: body.clone(),
         caller: identity.caller.actor.id.to_string(),
         acting_server: identity.acting_server.server.to_string(),
@@ -351,6 +353,13 @@ async fn hub_route(
     });
     if uri.path().starts_with("/factory/") && uri.path().ends_with("/instances") {
         return axum::Json(factory_answer()).into_response();
+    }
+    if let Some(operation) = uri
+        .path()
+        .split_once("/console/audit/")
+        .map(|(_, operation)| operation)
+    {
+        return audit_answer(&method, operation, body, &query);
     }
     if let Some(answer) = sharing(&method, uri.path(), &body.clone().unwrap_or_default()) {
         return answer;
@@ -425,7 +434,59 @@ fn hub_routes(requests: Requests) -> Router {
         .route("/selection/{profile}/{server}", any(hub_route))
         .route("/computer/status", get(hub_route))
         .route("/computer/restart", any(hub_route))
+        .route("/admin/{profile}/console/audit/{action}", any(hub_route))
         .with_state(requests)
+}
+
+fn audit_answer(
+    method: &Method,
+    operation: &str,
+    body: Option<Value>,
+    query: &[(String, String)],
+) -> Response {
+    match (method, operation) {
+        (&Method::GET, "partitions") => axum::Json(json!([
+            {"kind": "tenant", "tenant": "reference"},
+            {"kind": "installation"}
+        ]))
+        .into_response(),
+        (&Method::POST, "views") if body == Some(json!({"kind": "installation"})) => {
+            axum::Json(json!({
+                "id": AUDIT_VIEW,
+                "partition": {"kind": "installation"},
+                "expiresAt": "2026-10-23T12:15:00Z"
+            }))
+            .into_response()
+        }
+        (&Method::POST, "views") => StatusCode::FORBIDDEN.into_response(),
+        (&Method::GET, "records") => {
+            if !query
+                .iter()
+                .any(|(name, value)| name == "view" && value == AUDIT_VIEW)
+            {
+                return StatusCode::GONE.into_response();
+            }
+            axum::Json(json!({
+                "records": [{
+                    "id": AUDIT_ROW,
+                    "class": "hub.authentication",
+                    "occurredAt": "2026-10-23T12:00:00Z",
+                    "detail": {"ownerDeclaredField": "example"},
+                    "outcome": "denied",
+                    "target": "veoveo://hub",
+                    "traceId": "1234567890abcdef1234567890abcdef",
+                    "requestId": AUDIT_ROW
+                }],
+                "next": {
+                    "order": "newest_first",
+                    "partition": {"kind": "installation"},
+                    "lastId": AUDIT_ROW
+                }
+            }))
+            .into_response()
+        }
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 /// The Hub's answer to `GET /factory/{profile}/instances`, in its form: one server with an
@@ -665,6 +726,18 @@ async fn the_factory_app_is_listed_and_its_tools_are_linked_to_it() {
         .clone();
     assert_eq!(app["mimeType"], "text/html;profile=mcp-app");
     assert_eq!(app["title"], "Factory");
+    assert!(
+        !resources["result"]["resources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|resource| resource["uri"] == "ui://console/logs"),
+        "the member can only discover Factory"
+    );
+    let denied = listed
+        .rpc("resources/read", json!({"uri": "ui://console/logs"}))
+        .await;
+    assert!(denied.get("error").is_some(), "{denied}");
     let read = listed
         .rpc("resources/read", json!({"uri": "ui://console/factory"}))
         .await;
@@ -683,10 +756,57 @@ async fn the_factory_app_is_listed_and_its_tools_are_linked_to_it() {
             "{tool}"
         );
     }
+    let reader = listed.granting([ConsolePermission::LogsRead.name()]);
+    let resources = reader.rpc("resources/list", json!({})).await;
+    let logs = resources["result"]["resources"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|resource| resource["uri"] == "ui://console/logs")
+        .unwrap_or_else(|| panic!("the Logs App is listed: {resources}"));
+    assert_eq!(logs["_meta"]["ai.veoveo/app-entry"]["target"], "app-origin");
+    let read = reader
+        .rpc("resources/read", json!({"uri": "ui://console/logs"}))
+        .await;
+    assert!(
+        read["result"]["contents"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Open Logs from Veoveo")
+    );
+    let resources = reader.rpc("resources/list", json!({})).await;
+    assert!(
+        !resources["result"]["resources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|resource| resource["uri"] == "ui://console/audit")
+    );
+    let auditor = reader.granting([ConsolePermission::AuditRead.name()]);
+    let read = auditor
+        .rpc("resources/read", json!({"uri": "ui://console/audit"}))
+        .await;
+    assert!(
+        read["result"]["contents"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("Audit records")
+    );
+    let tools = auditor.rpc("tools/list", json!({})).await;
+    for name in ["audit_partitions", "audit_open_view", "audit_records"] {
+        let tool = tools["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|tool| tool["name"] == name)
+            .unwrap();
+        assert_eq!(tool["_meta"]["ui"]["resourceUri"], "ui://console/audit");
+        assert_eq!(tool["_meta"]["ui"]["visibility"], json!(["app"]));
+    }
 }
 
 #[tokio::test]
-async fn every_tool_requires_the_console_permission_and_nothing_else() {
+async fn every_tool_requires_its_console_permission() {
     let mut names: Vec<String> = AUTHORIZATION
         .requirements
         .tools
@@ -697,6 +817,9 @@ async fn every_tool_requires_the_console_permission_and_nothing_else() {
     assert_eq!(
         names,
         [
+            "audit_open_view",
+            "audit_partitions",
+            "audit_records",
             "computer",
             "create_group",
             "create_repository",
@@ -712,10 +835,15 @@ async fn every_tool_requires_the_console_permission_and_nothing_else() {
             "watch"
         ]
     );
-    for access in AUTHORIZATION.requirements.tools.values() {
+    for (tool, access) in &AUTHORIZATION.requirements.tools {
+        let permission = if tool.as_str().starts_with("audit_") {
+            ConsolePermission::AuditRead
+        } else {
+            ConsolePermission::Use
+        };
         assert_eq!(
             *access,
-            veoveo_hub_sdk::registration::RouteAccess::Permission(ConsolePermission::Use.name())
+            veoveo_hub_sdk::registration::RouteAccess::Permission(permission.name())
         );
     }
     // Without the console's permission no tool runs and the Hub hears nothing.
@@ -729,6 +857,78 @@ async fn every_tool_requires_the_console_permission_and_nothing_else() {
         .await;
     assert!(answer.to_string().contains("console.use"), "{answer}");
     assert!(requests.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn audit_reads_preserve_caller_partition_filters_and_the_view_receipt() {
+    let (log_reader, wrong_requests, _) = console(&[ConsolePermission::LogsRead]).await;
+    let denied = call(&log_reader, "audit_partitions", json!({}))
+        .await
+        .unwrap_err();
+    assert!(denied.contains("console.audit.read"), "{denied}");
+    assert!(wrong_requests.lock().unwrap().is_empty());
+
+    let (audit, requests, _) = console(&[ConsolePermission::AuditRead]).await;
+    let partitions = call(&audit, "audit_partitions", json!({})).await.unwrap();
+    assert_eq!(partitions["partitions"].as_array().unwrap().len(), 2);
+    let partition = json!({"kind": "installation"});
+    let open = call(&audit, "audit_open_view", json!({"partition": partition}))
+        .await
+        .unwrap();
+    assert_eq!(open["view"]["id"], AUDIT_VIEW);
+    let mut query = json!({
+        "partition": partition,
+        "view": AUDIT_VIEW,
+        "from": "2026-10-22T12:00:00Z",
+        "until": "2026-10-23T12:00:00Z",
+        "outcome": "denied",
+        "target": "veoveo://hub"
+    });
+    let page = call(&audit, "audit_records", query.clone()).await.unwrap();
+    assert_eq!(
+        page["page"]["records"][0]["detail"]["ownerDeclaredField"],
+        "example"
+    );
+    query["cursor"] = page["page"]["next"].clone();
+    let page = call(&audit, "audit_records", query.clone()).await.unwrap();
+    assert_eq!(page["kind"], "page");
+    query["view"] = json!(AUDIT_ROW);
+    let expired = call(&audit, "audit_records", query).await.unwrap();
+    assert_eq!(expired, json!({"kind": "view_expired"}));
+    let refused = call(
+        &audit,
+        "audit_open_view",
+        json!({
+            "partition": {"kind": "tenant", "tenant": "foreign"}
+        }),
+    )
+    .await
+    .unwrap_err();
+    assert!(refused.contains("403"), "{refused}");
+
+    let requests = requests.lock().unwrap();
+    assert_eq!(requests[1].method, Method::POST);
+    assert!(requests[1].path.ends_with("/console/audit/views"));
+    assert_eq!(requests[1].body, Some(partition.clone()));
+    let request = &requests[3];
+    assert_eq!(request.method, Method::GET);
+    assert!(request.path.ends_with("/console/audit/records"));
+    assert_eq!(request.acting_server, SLUG);
+    assert_eq!(request.caller, requests[1].caller);
+    assert!(request.permissions.is_empty());
+    let params = request
+        .query
+        .iter()
+        .cloned()
+        .collect::<std::collections::BTreeMap<_, _>>();
+    assert_eq!(params["view"], AUDIT_VIEW);
+    let forwarded: Value = serde_json::from_str(&params["query"]).unwrap();
+    assert_eq!(forwarded["cursor"]["lastId"], AUDIT_ROW);
+    assert_eq!(forwarded["partition"], partition);
+    assert_eq!(forwarded["outcome"], "denied");
+    assert_eq!(forwarded["target"], "veoveo://hub");
+    assert_eq!(forwarded["order"], "newest_first");
+    assert_eq!(forwarded["limit"], 50);
 }
 
 #[tokio::test]

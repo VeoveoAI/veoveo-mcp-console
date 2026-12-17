@@ -18,6 +18,8 @@ contract = [
     "dep:chrono",
     "dep:schemars",
     "dep:serde",
+    "dep:serde_json",
+    "dep:veoveo-audit-contract",
     "dep:veoveo-hub-sdk",
     "dep:veoveo-types",
 ]
@@ -27,12 +29,12 @@ server = [
     "contract",
     "veoveo-hub-sdk/server",
     "dep:anyhow",
+    "dep:axum",
     "dep:clap",
     "dep:dotenvy",
     "dep:reqwest",
     "dep:rmcp",
     "dep:secrecy",
-    "dep:serde_json",
     "dep:thiserror",
     "dep:tokio",
     "tokio/rt-multi-thread",
@@ -49,13 +51,15 @@ server = [
 chrono = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
+veoveo-audit-contract = { workspace = true, optional = true }
 veoveo-hub-sdk = { workspace = true, features = ["contract"], optional = true }
 veoveo-types = { workspace = true, optional = true }
 
 anyhow = { workspace = true, optional = true }
+axum = { workspace = true, optional = true }
 clap = { workspace = true, optional = true }
 dotenvy = { workspace = true, optional = true }
-reqwest = { workspace = true, features = ["rustls-no-provider"], optional = true }
+reqwest = { workspace = true, features = ["rustls-no-provider", "stream"], optional = true }
 rmcp = { workspace = true, features = ["server", "macros", "schemars", "transport-streamable-http-server"], optional = true }
 secrecy = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
@@ -72,7 +76,6 @@ veoveo-store = { workspace = true, optional = true }
 veoveo-skills = { workspace = true, features = ["build"] }
 
 [dev-dependencies]
-axum.workspace = true
 tempfile.workspace = true
 veoveo-hub-sdk = { workspace = true, features = ["server", "testing"] }
 serde_json.workspace = true
