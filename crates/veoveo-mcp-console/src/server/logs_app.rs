@@ -280,6 +280,7 @@ mod tests {
 
     #[tokio::test]
     async fn logs_require_the_app_origin_and_logs_read_permission() {
+        let _ = veoveo_hub_sdk::tls::install();
         let origin = AppOrigin::parse("https://console.apps.veoveo.example").unwrap();
         let public_host = origin.host_authority();
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
