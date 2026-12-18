@@ -826,6 +826,7 @@ async fn the_factory_app_is_listed_and_its_tools_are_linked_to_it() {
         .await;
     let audit_document = read["result"]["contents"][0]["text"].as_str().unwrap();
     assert!(audit_document.contains("Audit records"));
+    assert_location_bridge(audit_document);
     // The sandbox grants scripts but never native form submission. The delivered
     // document's controls must perform those actions through script callbacks.
     assert!(!audit_document.contains("<form"));
@@ -913,6 +914,30 @@ async fn every_tool_requires_its_console_permission() {
     assert!(requests.lock().unwrap().is_empty());
 }
 
+/// Test the bridge delivered by the resource reader, rather than matching names
+/// that the page's own script calls. A dependency pin without App-location
+/// support leaves the page stuck before it starts connecting to the host.
+fn assert_location_bridge(document: &str) {
+    let (_, scripts) = document
+        .split_once("<script>")
+        .expect("embedded bridge script");
+    let (bridge, _) = scripts
+        .split_once("</script>")
+        .expect("complete bridge script");
+    assert_eq!(bridge, veoveo_hub_ui::APP_SCRIPT);
+    for declaration in [
+        "onToolInput: (listener) =>",
+        "appLocation: () => locations",
+        "changeLocation: (action, args) => request(APP_LOCATION, { action, arguments: args })",
+        r#"const APP_LOCATION = "ai.veoveo/app-location""#,
+    ] {
+        assert!(
+            bridge.contains(declaration),
+            "missing bridge contract: {declaration}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn operational_apps_and_reads_require_independent_permissions() {
     use ConsolePermission::*;
@@ -976,7 +1001,7 @@ async fn operational_apps_and_reads_require_independent_permissions() {
             .request(SLUG, "resources/read", json!({"uri":uri}))
             .await;
         let html = document["result"]["contents"][0]["text"].as_str().unwrap();
-        assert!(html.contains("const veoveoApp"));
+        assert_location_bridge(html);
         assert!(html.contains(&format!("const page = '{page}'")));
         assert!(html.contains("veoveoApp.onToolInput"));
         assert!(!html.contains("<form"));

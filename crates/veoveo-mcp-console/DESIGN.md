@@ -273,7 +273,10 @@ The `contract` feature also depends on chrono for the times of `logs`.
 
 Each of these Apps has a Home entry, its own linked read tool and its own
 `console.{page}.read` permission. Each opens at `/apps/console/{page}` and
-uses the Hub UI bridge. There is no enclosing Activity App. The four pages
+uses the Hub UI bridge. The embedded version of `veoveo-hub-ui` implements
+the host's negotiated `onToolInput`, `appLocation` and `changeLocation`
+methods. The served document's bridge is checked against that contract,
+including Audit, which also restores its incoming filters. There is no enclosing Activity App. The four pages
 share presentation and navigation within Console. They follow the
 [Hub UI design](https://github.com/VeoveoAI/veoveo-hub-ui/blob/main/DESIGN.md#the-look)
 in both host themes.

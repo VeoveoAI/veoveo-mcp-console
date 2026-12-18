@@ -281,7 +281,9 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
       input.value = typeof args[name] === "string" ? args[name].slice(0, input.maxLength) : "";
     }
     const at = typeof args.at === "string" ? Date.parse(args.at) : NaN;
-    linkedAt = Number.isFinite(at) && at > 0 ? at : null;
+    linkedAt = Number.isFinite(at) && at > 0 &&
+      Number.isFinite(new Date(at - 300000).getTime()) &&
+      Number.isFinite(new Date(at + 300000).getTime()) ? at : null;
     const range = filters.querySelector('[name="range"]');
     range.querySelector('[value="linked"]')?.remove();
     if (linkedAt) {
