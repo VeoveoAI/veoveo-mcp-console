@@ -297,8 +297,13 @@ resource and its three App-only tools require `console.audit.read`, a read
 permission with the Sensitive and Administer risks. The App reads partitions,
 opens a view and reads record pages through those tools. Console calls the Hub's
 existing `/admin/{profile}/console/audit/{partitions,views,records}` routes with the
-caller's exchanged bearer. The Hub checks `audit:read` and decides which
-partitions the caller may read. Console has no direct audit store access.
+caller's exchanged bearer. The Hub admits the browser viewer through signed
+App provenance bound to the installation's configured Audit App and its
+current installed deployment. It rechecks the direct browser session, the
+caller's administrator or auditor identity-provider role, the current Audit
+permission and the selected partition. Programmatic audit reads use the
+`audit:read` scope. Console calls only the three viewer routes, and has no
+direct audit store access.
 
 The App starts with a recent 24-hour range, newest first. The reader can change
 the partition and range and filter by class, outcome, actor, target or trace ID.
