@@ -307,6 +307,10 @@ direct audit store access.
 
 The App starts with a recent 24-hour range, newest first. The reader can change
 the partition and range and filter by class, outcome, actor, target or trace ID.
+The opaque App frame permits scripts, with no native form submission. Its Search
+and Close buttons act through explicit JavaScript event handlers, and Enter in
+a text filter applies the search. Filter values are read from the controls and
+sent through the existing App bridge.
 Pages keep the range and cursor fixed for that search. A view receipt is kept in
 memory for its partition and reused across pages. When the Hub expires a receipt,
 the App opens a new one and retries the page once. Record details are rendered

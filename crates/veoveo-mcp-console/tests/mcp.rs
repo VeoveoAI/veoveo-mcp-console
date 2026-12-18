@@ -786,11 +786,20 @@ async fn the_factory_app_is_listed_and_its_tools_are_linked_to_it() {
     let read = auditor
         .rpc("resources/read", json!({"uri": "ui://console/audit"}))
         .await;
+    let audit_document = read["result"]["contents"][0]["text"].as_str().unwrap();
+    assert!(audit_document.contains("Audit records"));
+    // The sandbox grants scripts but never native form submission. The delivered
+    // document's controls must perform those actions through script callbacks.
+    assert!(!audit_document.contains("<form"));
+    assert!(audit_document.contains("id=\"search\" type=\"button\""));
+    assert!(audit_document.contains("id=\"close-details\" type=\"button\""));
+    assert!(audit_document.contains(r#"el("search").addEventListener("click", search)"#));
+    assert!(audit_document.contains(r#"filters.addEventListener("keydown""#));
+    assert!(audit_document.contains(r#"event.key === "Enter""#));
     assert!(
-        read["result"]["contents"][0]["text"]
-            .as_str()
-            .unwrap()
-            .contains("Audit records")
+        audit_document.contains(
+            r#"el("close-details").addEventListener("click", () => el("details").close())"#
+        )
     );
     let tools = auditor.rpc("tools/list", json!({})).await;
     for name in ["audit_partitions", "audit_open_view", "audit_records"] {

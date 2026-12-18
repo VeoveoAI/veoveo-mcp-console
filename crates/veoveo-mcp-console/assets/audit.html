@@ -32,7 +32,7 @@ body { margin: 0; color: var(--fg); background: var(--bg); font: 14px/1.5 var(--
 main { max-width: 1500px; margin: 0 auto; padding: 16px; }
 h1, h2 { margin: 0; font-size: 16px; font-weight: 600; }
 header, footer, .dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; margin: 14px 0; }
+#filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; align-items: end; margin: 14px 0; }
 label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; min-width: 0; }
 input, select, button { background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; font: inherit; }
 input, select { width: 100%; min-width: 0; font-size: 13px; }
@@ -53,7 +53,6 @@ footer { margin-top: 12px; color: var(--muted); font-size: 12px; }
 #error { margin: 10px 0; color: var(--danger); overflow-wrap: anywhere; }
 dialog { color: var(--fg); background: var(--bg); border: 1px solid var(--line); padding: 16px; border-radius: 14px; width: min(690px, 92vw); max-height: 85vh; }
 dialog::backdrop { background: rgb(0 0 0 / .4); }
-.dialog-head form { display: flex; margin: 0; }
 dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 12px; }
 dt { color: var(--muted); }
 dd { margin: 0; overflow-wrap: anywhere; font: 12px/1.5 var(--mono); }
@@ -66,7 +65,7 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
     <h1>Audit</h1>
     <button id="open-logs" hidden>Open Logs</button>
   </header>
-  <form id="filters">
+  <section id="filters" aria-label="Audit filters">
     <label>Partition <select name="partition" disabled></select></label>
     <label>Time range
       <select name="range">
@@ -89,8 +88,8 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
     <label>Actor ID <input name="actor" maxlength="2048"></label>
     <label>Target URI <input name="target" maxlength="2048"></label>
     <label>Trace ID <input name="trace" maxlength="32"></label>
-    <button class="primary" id="search" type="submit" disabled>Search</button>
-  </form>
+    <button class="primary" id="search" type="button" disabled>Search</button>
+  </section>
   <p id="error" role="alert" hidden></p>
   <div class="table-wrap">
     <table aria-label="Audit records">
@@ -105,7 +104,7 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
   <dialog id="details" aria-labelledby="detail-title">
     <div class="dialog-head">
       <h2 id="detail-title">Audit record</h2>
-      <form method="dialog"><button>Close</button></form>
+      <button id="close-details" type="button">Close</button>
     </div>
     <dl id="metadata"></dl>
     <button id="trace-logs" hidden>View trace in Logs</button>
@@ -119,7 +118,8 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
 (() => {
   const el = (id) => document.getElementById(id);
   const filters = el("filters");
-  const partitionSelect = filters.elements.namedItem("partition");
+  const partitionSelect = filters.querySelector('[name="partition"]');
+  const filterValue = (name) => filters.querySelector(`[name="${name}"]`).value;
   const receipts = new Map();
   let partitions = [], query = null, cursor = null, count = 0, generation = 0, busy = false;
   let selectedRecord = null;
@@ -233,12 +233,11 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
   function search() {
     const partition = partitions[Number(partitionSelect.value)];
     if (!partition) return;
-    const input = new FormData(filters);
     const until = new Date();
-    const from = new Date(until.getTime() - Number(input.get("range")) * 3_600_000);
+    const from = new Date(until.getTime() - Number(filterValue("range")) * 3_600_000);
     query = { partition, from: from.toISOString(), until: until.toISOString() };
     for (const name of ["class", "actor", "target", "outcome", "trace"]) {
-      query[name] = input.get(name).trim() || null;
+      query[name] = filterValue(name).trim() || null;
     }
     count = 0;
     cursor = null;
@@ -263,7 +262,14 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
     return false;
   }
 
-  filters.addEventListener("submit", (event) => { event.preventDefault(); search(); });
+  el("search").addEventListener("click", search);
+  filters.addEventListener("keydown", (event) => {
+    if (event.key === "Enter" && event.target instanceof HTMLInputElement &&
+        !event.isComposing && !event.repeat && !el("search").disabled) {
+      event.preventDefault();
+      search();
+    }
+  });
   partitionSelect.addEventListener("change", search);
   el("more").addEventListener("click", () => {
     if (!busy && query && cursor) void load(query, cursor, generation);
@@ -279,6 +285,7 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
       el("trace-error").hidden = false;
     });
   });
+  el("close-details").addEventListener("click", () => el("details").close());
   el("details").addEventListener("close", () => {
     selectedRecord = null;
     el("metadata").replaceChildren();
