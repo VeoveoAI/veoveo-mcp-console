@@ -16,6 +16,10 @@ holds the authority and decides every call.
   App and app origin for administrators with the applicable risks.
 - `console.audit.read` admits the Audit App and its App-only read tools. The Hub
   separately authorizes the caller and partition on the audit API.
+- Actors, Tasks, Usage and Overview each have a distinct App and a matching
+  `console.{page}.read` permission. Keep each linked tool bound to its App.
+  The Hub owns scope, current grants and evidence of participation. A link
+  or reported agent name never supplies authority.
 - Owns the schema `console`, which the Hub creates, and keeps no tables; the database
   connection holds the process instance only.
 - Every tool calls the Hub's own routes for its caller through `mcp::hub::Hub` with

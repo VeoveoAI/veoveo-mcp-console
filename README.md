@@ -10,12 +10,25 @@ started from [veoveo-template-mcp-rust](https://github.com/VeoveoAI/veoveo-templ
 
 ## Browser Apps
 
-Home offers the Apps the caller may open. On the Hub's public host, bookmark
-`/apps/console/factory`, `/apps/console/audit` or `/apps/console/logs`. Factory and
-Audit run in Hub-hosted sandboxed frames. Logs opens the native VictoriaLogs UI
-at Console's registered app origin, admitted by its separate Logs read permission.
-See the [installation Logs App](crates/veoveo-mcp-console/DESIGN.md#installation-logs-app)
-and [Audit App](crates/veoveo-mcp-console/DESIGN.md#audit-app) designs.
+Home offers the Apps the caller may open. Bookmark any of these paths on
+the Hub's public host. Each destination checks the current reader's access.
+
+| App | Path | Where to start |
+|---|---|---|
+| Overview | `/apps/console/overview` | Check recent work and the scope of the totals. |
+| Actors | `/apps/console/actors` | Find a person or service and follow their work. |
+| Tasks | `/apps/console/tasks` | Find an operation, who authorized it, what ran and how the work was delegated. |
+| Usage | `/apps/console/usage` | Compare quantities, estimates and actual charges over UTC days. |
+| Factory | `/apps/console/factory` | Inspect deployments and branches. |
+| Audit | `/apps/console/audit` | Inspect authorized audit records. |
+| Logs | `/apps/console/logs` | Search container output in VictoriaLogs. |
+
+The [four work views](crates/veoveo-mcp-console/DESIGN.md#actors-tasks-usage-and-overview)
+start with the reader's own work. A Task link carries a selection. It grants
+no access to the Task or its contents. These Apps, Factory and
+[Audit](crates/veoveo-mcp-console/DESIGN.md#audit-app) run in sandboxed
+frames. [Logs](crates/veoveo-mcp-console/DESIGN.md#installation-logs-app)
+opens the native VictoriaLogs UI at Console's registered App origin.
 
 ## Contents
 
