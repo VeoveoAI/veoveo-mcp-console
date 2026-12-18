@@ -8,6 +8,15 @@ which registers it with the Hub and verifies the identity the Hub forwards. It
 started from [veoveo-template-mcp-rust](https://github.com/VeoveoAI/veoveo-template-mcp-rust)
 `24ae53e`.
 
+## Browser Apps
+
+Home offers the Apps the caller may open. On the Hub's public host, bookmark
+`/apps/console/factory`, `/apps/console/audit` or `/apps/console/logs`. Factory and
+Audit run in Hub-hosted sandboxed frames. Logs opens the native VictoriaLogs UI
+at Console's registered app origin, admitted by its separate Logs read permission.
+See the [installation Logs App](crates/veoveo-mcp-console/DESIGN.md#installation-logs-app)
+and [Audit App](crates/veoveo-mcp-console/DESIGN.md#audit-app) designs.
+
 ## Contents
 
 | Path | Purpose |

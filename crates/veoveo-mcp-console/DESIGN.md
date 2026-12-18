@@ -270,13 +270,16 @@ The `contract` feature also depends on chrono for the times of `logs`.
 
 ### Installation Logs App
 
-`ui://console/logs` opens at the root of Console's registered app origin. There,
-`GET /` redirects to VictoriaLogs' native `/select/vmui/`. A correlation link can
+`ui://console/logs` declares a direct entry at Console's registered app origin.
+The Hub's Home card links to that root, and the canonical bookmark
+`/apps/console/logs` on the public host redirects there after App admission.
+The origin follows the installation's shared apps wildcard. There, `GET /`
+redirects to VictoriaLogs' native `/select/vmui/`. A correlation link can
 set a typed `trace` ID and RFC 3339 `at` time. The root translates them to a
 quoted trace search in VMUI, with an absolute ten-minute range centered at
 the record time. It refuses other query parameters. The App resource and origin both require `console.logs.read`, a read
-permission with the Sensitive and Administer risks. Installation administrators
-with this grant can search the installation's container logs, including logs
+permission with the Sensitive and Administer risks. An operator with this grant
+can search the installation's container logs, including logs
 outside the repository scope of the Factory tool. The tool's per-sandbox read
 keeps its own access check.
 
@@ -292,8 +295,9 @@ outside the route set. The VictoriaLogs UI reads the default store tenant.
 
 ### Audit App
 
-`ui://console/audit` is a sandboxed App for reading the Hub's audit ledger. Its
-resource and its three App-only tools require `console.audit.read`, a read
+`ui://console/audit` is a sandboxed App for reading the Hub's audit ledger, opened
+from Home or the canonical address `/apps/console/audit` on the Hub's public host.
+Its resource and its three App-only tools require `console.audit.read`, a read
 permission with the Sensitive and Administer risks. The App reads partitions,
 opens a view and reads record pages through those tools. Console calls the Hub's
 existing `/admin/{profile}/console/audit/{partitions,views,records}` routes with the
