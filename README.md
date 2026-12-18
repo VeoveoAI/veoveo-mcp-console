@@ -21,7 +21,7 @@ and [Audit App](crates/veoveo-mcp-console/DESIGN.md#audit-app) designs.
 
 | Path | Purpose |
 |---|---|
-| `Dockerfile` | The `dev` environment, the `check` gate, the release `build` and the `runtime` image |
+| `Dockerfile` | The `dev` environment, the `check` stage, the release `build` and the `runtime` image |
 | `openshell/` | The factory environment image and the program that builds and serves a branch |
 | `env/profile.d/rust.sh` | Toolchain variables for login shells inside the environment |
 | `rust-toolchain.toml`, `rustfmt.toml`, `clippy.toml` | The pinned toolchain and code rules |
@@ -122,7 +122,9 @@ docker build --target runtime -t veoveo-mcp-console:<version> \
   --build-arg VERSION=<version> --build-arg REVISION="$(git rev-parse HEAD)" .
 ```
 
-## Gate
+## Checks
+
+Docker is a recommended option for running component checks.
 
 ```sh
 docker build --target check .
