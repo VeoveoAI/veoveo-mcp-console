@@ -288,8 +288,10 @@ in both host themes.
 Each page's typed App-only tool calls `GET /admin/{profile}/console/{page}`
 with the SDK's caller-bound Hub bearer. Its separate read permission carries
 Sensitive risk. The Hub admits the exact signed App and current caller for
-that surface; tenant scope additionally requires the Hub's administrator
-role and policy. The Console neither caches authority nor broadens scope.
+that surface. Tenant scope additionally requires the identity provider's
+administrator role and one held installation role that allows the bound
+App's exact Read permission with Sensitive, Administer, and all effective
+declared or configured risks. The Console neither caches authority nor broadens scope.
 The Actors Servers view represents observations of execution deployments,
 with links to their visible Tasks. A reported agent session is evidence from
 a client, and stays distinct from a principal and a recorded Task parent.
@@ -312,7 +314,16 @@ relationship. Neither relationship is inferred from proximity in time.
 
 **Navigation.** A selected item has a stable link. The page uses the
 host's App location facility for its own selection and `ui/open-link` for
-another App. A copied address supplies a filter or identifier only. The
+another App. An owner may explicitly request their own recent reported agent sessions in
+Actors. The Sessions view uses the same Actors permission and a fixed bound
+on the Hub's native Computer read. It displays only scoped digests, reported
+agent/model, timestamps, outcome and reported parent-session links. A session
+can filter the owner's Tasks when the recorded client also matches. Tenant
+views never read Computers or expose those reported sessions. The app makes
+no session query during ordinary directory browsing and no session command
+changes or starts a Computer.
+
+A copied address supplies a filter or identifier only. The
 recipient reads with their own grants. Back restores the previous page.
 A link to Audit selects a known actor, target or trace and still requires
 Audit's own view receipt. A link to Logs uses a recorded trace and

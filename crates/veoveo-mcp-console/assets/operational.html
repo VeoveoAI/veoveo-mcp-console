@@ -79,17 +79,19 @@ dl { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); 
   el('title').textContent = titles[page]; document.title = titles[page];
   const specs = {
     overview: [],
-    actors: [['view','Participants',[['principals','Principals'],['servers','Servers']]], ['search','Search','search'], ['principal','Principal ID','text'], ['server','Server','text']],
-    tasks: [['principal','Principal ID','text'], ['server','Server','text'], ['from','From (UTC)','text'], ['to','Through (UTC)','text'], ['parent','Parent Task','text'], ['task','Task ID','text'], ['trace','Trace ID','text']],
+    actors: [['view','Participants',[['principals','Principals'],['servers','Servers'],['sessions','My agent sessions']]], ['search','Search','search'], ['principal','Principal ID','text'], ['server','Server','text']],
+    tasks: [['principal','Principal ID','text'], ['server','Server','text'], ['from','From (UTC)','text'], ['to','Through (UTC)','text'], ['parent','Parent Task','text'], ['task','Task ID','text'], ['trace','Trace ID','text'], ['session','Reported session','text']],
     usage: [['principal','Principal ID','text'], ['from','First UTC day','date'], ['to','Before UTC day (exclusive)','date']]
   };
   const fields = [['scope','Scope',[['own','My activity'],['tenant','Current tenant']]], ...specs[page]];
   const allowedKeys = fields.map(([key]) => key);
+  if(page==='actors') allowedKeys.push('focus');
   function clean(args) {
     const next = { scope: args.scope === 'tenant' ? 'tenant' : 'own' };
     for (const key of allowedKeys.slice(1)) if (typeof args[key] === 'string' && args[key].trim()) next[key] = args[key].trim();
-    if (page === 'actors' && next.view === 'servers') delete next.principal;
-    else if (page === 'actors') { delete next.server; delete next.view; }
+    if (page === 'actors' && next.view === 'sessions') { delete next.principal; delete next.server; delete next.search; if(!/^sha256:[a-f0-9]{64}$/.test(next.focus||'')) delete next.focus; }
+    else if (page === 'actors' && next.view === 'servers') { delete next.principal; delete next.focus; }
+    else if (page === 'actors') { delete next.server; delete next.view; delete next.focus; }
     return next;
   }
   function error(message) { el('error').hidden = !message; el('error').textContent = message || ''; }
@@ -97,7 +99,9 @@ dl { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); 
   function showControls() {
     for (const [key, input] of controls) {
       input.value = state[key] || (key === 'view' ? 'principals' : '');
-      if (page === 'actors' && ['principal', 'server'].includes(key)) input.parentElement.hidden = (key === 'principal') === (state.view === 'servers');
+      if (page === 'actors' && ['principal', 'server', 'search'].includes(key)) input.parentElement.hidden = state.view === 'sessions' || (key === 'principal' && state.view === 'servers') || (key === 'server' && state.view !== 'servers');
+      if (page === 'actors' && key === 'view') input.querySelector('[value="sessions"]').disabled = state.scope === 'tenant';
+      if (page === 'tasks' && key === 'session') input.parentElement.hidden = state.scope === 'tenant';
     }
   }
   for (const [key, label, kind] of fields) {
@@ -172,7 +176,7 @@ dl { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); 
   const usageCols = [['UTC day', r => r.day], ['Participant', r => actorLink(r.principal)], ['Server', r => serverLink(r.server)], ['Kind', r => r.kind], ['Phase', r => human(r.phase)], ['Quantity', r => r.quantity], ['Amount', r => money(r.money)], ['Records', r => r.records], ['Work', r => available.has('tasks') ? button('View Tasks', () => open('tasks', {scope:state.scope, principal:r.principal, server:r.server, from:`${r.day}T00:00:00Z`, to:`${nextDay(r.day)}T00:00:00Z`})) : '—']];
   function actorDetail(actor) {
     const d = make('article', null, 'detail'); d.append(make('h2', actor.displayName), metadata([['Principal', code(actor.principal)], ['Kind', human(actor.kind)], ['Evidence', [actor.signedIn && 'Signed in', actor.recorded && 'Recorded', actor.configured && 'Configured'].filter(Boolean).join(' · ') || 'Current principal']]));
-    const actions = make('div', null, 'actions'); addLink(actions, 'tasks', 'View Tasks', actorArgs(actor.principal)); addLink(actions, 'usage', 'View Usage', actorArgs(actor.principal)); addLink(actions, 'audit', 'View Audit', {actor: actor.principal}); d.append(actions);
+    const actions = make('div', null, 'actions'); if(state.scope==='own') actions.append(button('Show my agent sessions',()=>setState({scope:'own',view:'sessions'}))); addLink(actions, 'tasks', 'View Tasks', actorArgs(actor.principal)); addLink(actions, 'usage', 'View Usage', actorArgs(actor.principal)); addLink(actions, 'audit', 'View Audit', {actor: actor.principal}); d.append(actions);
     d.append(make('h3','Known clients'), table(actor.clients, [['Client',r => code(r.client)], ['Evidence',r => [r.current && 'Current',r.configured && 'Configured',r.signIn && 'Sign-in',r.observed && 'Observed'].filter(Boolean).join(' · ')]], 'Known clients'));
     d.append(make('h3','Observed deployments'), table(actor.deployments, [['Server',r => button(r.server, () => setState(serverArgs(r.server)), 'link')], ['Deployment',r => code(r.deployment)], ['Participation',r => [r.owner && 'Owner',r.initiator && 'Initiator'].filter(Boolean).join(' · ')]], 'Observed deployments'));
     if (actor.participationTruncated) d.append(make('p','Participation list is limited to its bounded sample. Follow Tasks for additional records.','muted'));
@@ -182,7 +186,7 @@ dl { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); 
     const d = make('article', null, 'detail'); d.append(make('h2',task.details?.taskType || 'Task'), metadata([
       ['Task',code(task.task)], ['Status',status(task)], ['Progress',task.details ? `${Math.round(task.details.progress * 100)}%` : '—'], ['Detail coverage',human(task.availability)], ['Environment',human(task.environment)], ['Profile',code(task.profile)], ['Server',serverLink(task.server)], ['Deployment',code(task.deployment)], ['Owner',actorLink(task.owner,true)], ['Owner kind',human(task.ownerKind)], ['Initiator',actorLink(task.initiator,true)], ['Invocation',human(task.invocationMode)], ['Client',code(task.client)], ['Reported session',code(task.reportedSession)], ['Request',code(task.requestId)], ['Trace',code(task.traceId)], ['Parent',taskLink(task.parent,true)], ['Routed',fmtTime(task.routedAt)], ['Route expiry',fmtTime(task.routeExpiresAt)], ['Route retained',task.routeRetained == null ? 'Unknown' : task.routeRetained ? 'Yes' : 'No'], ['Created',fmtTime(task.details?.createdAt)], ['Started',fmtTime(task.details?.startedAt)], ['Updated',fmtTime(task.details?.updatedAt)], ['Completed',fmtTime(task.details?.completedAt)]
     ]));
-    const actions = make('div', null, 'actions'); actions.append(button('View children',()=>setState({scope:state.scope,parent:task.task}))); addLink(actions,'usage','Owner usage',actorArgs(task.owner)); if (task.traceId) { addLink(actions,'audit','View trace in Audit',{trace:task.traceId,at:task.routedAt}); addLink(actions,'logs','View trace in Logs',{trace:task.traceId,at:task.routedAt}); } d.append(actions);
+    const actions = make('div', null, 'actions'); actions.append(button('View children',()=>setState({scope:state.scope,parent:task.task}))); if(task.reportedSession && state.scope==='own') addLink(actions,'actors','Reported agent session',{scope:'own',view:'sessions',focus:task.reportedSession}); addLink(actions,'usage','Owner usage',actorArgs(task.owner)); if (task.traceId) { addLink(actions,'audit','View trace in Audit',{trace:task.traceId,at:task.routedAt}); addLink(actions,'logs','View trace in Logs',{trace:task.traceId,at:task.routedAt}); } d.append(actions);
     d.append(make('h3','Recorded costs')); if (!task.costAvailable) d.append(make('p','Cost records could not be read from the source environment.','muted')); else d.append(table(task.cost,[['Phase',r=>human(r.phase)],['Amount',r=>money(r.money)],['Records',r=>r.records]],'Task costs')); return d;
   }
   function moneyTotals(rows) {
@@ -213,7 +217,19 @@ dl { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); 
     const area = el('result'); area.replaceChildren(); if (!result) return;
     el('coverage').textContent = `Scope: ${state.scope === 'tenant' ? 'Current tenant' : 'My activity'}`;
     if (page === 'actors') {
-      if (state.view === 'servers') {
+      if (state.view === 'sessions') {
+        el('coverage').textContent += ` · Recent sessions reported by your running Computer${result.sessionsTruncated?' · Limited to the newest page':''}. Client-reported relationships and model selections.`;
+        const visible = new Set(loaded.map(row=>row.session));
+        const selectSession = digest => setState({scope:'own',view:'sessions',focus:digest});
+        const focused = loaded.find(row=>row.session===state.focus);
+        if(state.focus) {
+          const d=make('article',null,'detail');
+          d.append(make('h2','Reported session'),metadata([['Session digest',code(state.focus)],['Agent',focused?.agent],['Provider',focused?.model?.provider],['Model',focused?.model?.id],['Created',fmtTime(focused?.createdAt)],['Updated',fmtTime(focused?.updatedAt)],['Last completed',fmtTime(focused?.endedAt)],['Reported outcome',human(focused?.outcome)],['Reported parent',focused?.parent ? code(focused.parent) : '—']]));
+          if(!focused) d.append(make('p','This session is outside the returned recent page. Matching recorded Tasks may still be available.','muted'));
+          const actions=make('div',null,'actions'); addLink(actions,'tasks','View matching Tasks',{scope:'own',session:state.focus}); if(focused?.parent&&visible.has(focused.parent))actions.append(button('View parent session',()=>selectSession(focused.parent))); actions.append(button('All recent sessions',()=>setState({scope:'own',view:'sessions'}))); d.append(actions); area.append(d);
+        }
+        area.append(table(loaded,[['Session',r=>compact(r.session,()=>selectSession(r.session))],['Agent',r=>r.agent],['Model',r=>r.model?`${r.model.provider}/${r.model.id}`:'—'],['Reported parent',r=>r.parent&&visible.has(r.parent)?compact(r.parent,()=>selectSession(r.parent)):compact(r.parent)],['Updated (UTC)',r=>fmtTime(r.updatedAt)],['Outcome',r=>human(r.outcome)],['Work',r=>available.has('tasks')?button('Matching Tasks',()=>open('tasks',{scope:'own',session:r.session})):'—']],'Reported agent sessions'));
+      } else if (state.view === 'servers') {
         el('coverage').textContent += ' · Observed deployments within the selected scope.';
         area.append(table(loaded,[['Server',r=>button(r.server,()=>setState(serverArgs(r.server)),'link')],['Deployment',r=>compact(r.deployment)],['Visible Tasks',r=>r.tasks],['Work',r=>available.has('tasks')?button('View Tasks',()=>open('tasks',{scope:state.scope,server:r.server})):'—']],'Observed deployments'));
       } else if (state.principal && loaded.length === 1) area.append(actorDetail(loaded[0]));
@@ -241,6 +257,7 @@ dl { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); 
   async function load(more) {
     if (more && (busy || !cursor)) return;
     const version = ++generation, args = {...state};
+    delete args.focus;
     if (!more) { cursor = null; loaded = []; result = null; el('result').replaceChildren(); }
     if (more) args.cursor=cursor;
     busy=true; error(null); el('status').textContent='Loading…'; el('result').setAttribute('aria-busy','true'); el('more').disabled=true; el('more').hidden=!cursor;
@@ -248,9 +265,9 @@ dl { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); 
       if (page === 'tasks') { if (args.from) args.from=isoTime(args.from); if (args.to) args.to=isoTime(args.to,true); }
       const reply=await veoveoApp.tool(page,args); if (version!==generation) return;
       if (page==='usage') { controls.get('from').value=reply.from; controls.get('to').value=reply.to; }
-      result=reply; loaded.push(...(page==='actors'&&state.view==='servers'?reply.servers:reply.rows||[])); cursor=reply.nextCursor||null; render();
+      result=reply; loaded.push(...(page==='actors'&&state.view==='servers'?reply.servers:page==='actors'&&state.view==='sessions'?reply.sessions:reply.rows||[])); cursor=reply.nextCursor||null; render();
       el('status').textContent=page==='overview'?'Updated':`${loaded.length} record${loaded.length===1?'':'s'}${cursor?' shown':''}`;
-    } catch(failure) { if(version!==generation)return; error(failure.message); el('status').textContent=loaded.length?`${loaded.length} records shown`:'Read unavailable. Check your grant or select My activity.'; }
+    } catch(failure) { if(version!==generation)return; error(failure.message); el('status').textContent=loaded.length?`${loaded.length} records shown`:(state.scope==='tenant'?'Tenant read unavailable. Tenant scope requires the administrator identity role and a grant with Sensitive and Administer risks. Select My activity to return.':'Read unavailable. Check your grant and source availability.'); }
     finally { if(version===generation){ busy=false; el('result').setAttribute('aria-busy','false'); el('more').hidden=!cursor; el('more').disabled=false; } }
   }
   el('refresh').addEventListener('click',()=>{if(ready)void load(false);}); el('more').addEventListener('click',()=>void load(true));

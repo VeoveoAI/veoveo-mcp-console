@@ -25,6 +25,7 @@ pub enum ActorView {
     #[default]
     Principals,
     Servers,
+    Sessions,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
@@ -89,6 +90,35 @@ pub struct ServerParticipant {
     pub tasks: u64,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ReportedOutcome {
+    Succeeded,
+    Failed,
+    Interrupted,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReportedModel {
+    pub provider: String,
+    pub id: String,
+}
+
+/// Reported metadata, reduced to scoped digests by the Hub inside the trusted host.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AgentSession {
+    pub session: Sha256Digest,
+    pub parent: Option<Sha256Digest>,
+    pub agent: Option<String>,
+    pub model: Option<ReportedModel>,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub ended_at: Option<DateTime<Utc>>,
+    pub outcome: Option<ReportedOutcome>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, SingleOutput)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ActorsPage {
@@ -96,6 +126,10 @@ pub struct ActorsPage {
     pub rows: Vec<Actor>,
     #[serde(default)]
     pub servers: Vec<ServerParticipant>,
+    #[serde(default)]
+    pub sessions: Vec<AgentSession>,
+    #[serde(default)]
+    pub sessions_truncated: bool,
     #[serde(default)]
     pub view: ActorView,
     pub next_cursor: Option<String>,
@@ -117,6 +151,8 @@ pub struct TasksRequest {
     pub parent: Option<CanonicalTaskId>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trace: Option<AuditTraceId>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session: Option<Sha256Digest>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<DateTime<Utc>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

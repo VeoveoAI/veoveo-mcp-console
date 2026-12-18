@@ -451,6 +451,16 @@ fn operational_answer(page: &str, query: &[(String, String)]) -> Response {
         .map(|(_, value)| value.as_str())
         .unwrap_or("own");
     let value = match page {
+        "actors"
+            if query
+                .iter()
+                .any(|(key, value)| key == "view" && value == "sessions") =>
+        {
+            json!({
+                "scope":scope,"rows":[],"nextCursor":null,"view":"sessions","sessionsTruncated":true,
+                "sessions":[{"session":format!("sha256:{}","a".repeat(64)),"parent":null,"agent":"build","model":{"provider":"deepinfra","id":"fixture-model"},"createdAt":"2026-11-01T00:00:00Z","updatedAt":"2026-11-01T01:00:00Z","endedAt":null,"outcome":null}]
+            })
+        }
         "actors" => json!({"scope":scope,"rows":[],"nextCursor":null}),
         "tasks" => {
             json!({"scope":scope,"rows":[],"remainingCount":0,"nextCursor":null,"coverage":"retained_routes"})
@@ -990,6 +1000,23 @@ async fn operational_apps_and_reads_require_independent_permissions() {
         assert_eq!(tool["_meta"]["ui"]["resourceUri"], uri);
         assert_eq!(tool["_meta"]["ui"]["visibility"], json!(["app"]));
     }
+}
+
+#[tokio::test]
+async fn reported_sessions_are_an_explicit_actors_read() {
+    let (reader, seen, _) = console(&[ConsolePermission::ActorsRead]).await;
+    let listed = call(&reader, "actors", json!({"view":"sessions"}))
+        .await
+        .unwrap();
+    assert_eq!(listed["view"], "sessions");
+    assert_eq!(listed["scope"], "own");
+    assert_eq!(listed["sessionsTruncated"], true);
+    assert_eq!(listed["sessions"][0]["agent"], "build");
+    assert!(listed["sessions"][0].get("title").is_none());
+    let seen = seen.lock().unwrap();
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].method, Method::GET);
+    assert!(seen[0].query.contains(&("view".into(), "sessions".into())));
 }
 
 #[tokio::test]
