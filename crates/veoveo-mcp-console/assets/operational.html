@@ -1,0 +1,263 @@
+<!doctype html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Console</title>
+<style>
+:root { --bg: var(--color-background-primary, #fff); --panel: var(--color-background-secondary, #f5f6f8); --fg: var(--color-text-primary, #171a20); --muted: var(--color-text-secondary, #626975); --line: var(--color-border-primary, #dfe2e7); --accent: var(--color-text-info, #245ac0); --danger: var(--color-text-danger, #a72130); --mono: var(--font-mono, ui-monospace, monospace); }
+[data-theme="dark"] { --bg: var(--color-background-primary, #141619); --panel: var(--color-background-secondary, #20242a); --fg: var(--color-text-primary, #eaecf1); --muted: var(--color-text-secondary, #a3a9b4); --line: var(--color-border-primary, #3b424d); --accent: var(--color-text-info, #8eb5ff); --danger: var(--color-text-danger, #ffa0a8); }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
+body { margin: 0; color: var(--fg); background: var(--bg); font: 14px/1.5 var(--font-sans, system-ui, sans-serif); }
+main { max-width: 1450px; margin: auto; padding: 24px; }
+header, .actions, nav, footer { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+header { justify-content: space-between; margin-bottom: 12px; }
+h1 { font-size: 26px; font-weight: 650; margin: 0; letter-spacing: -.025em; } h2 { font-size: 17px; font-weight: 600; margin: 0 0 12px; } h3 { font-size: 14px; margin: 24px 0 8px; }
+nav { border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 18px; }
+button, input, select { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 7px 11px; }
+button { cursor: pointer; } button:hover, button:focus-visible { border-color: var(--accent); outline-color: var(--accent); } button:disabled { cursor: default; opacity: .55; }
+button.primary { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+nav button { border-color: transparent; } nav button[aria-current] { background: var(--panel); font-weight: 600; }
+button.link { padding: 0; background: transparent; border: 0; color: var(--accent); text-align: left; overflow-wrap: anywhere; }
+#filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 10px; align-items: end; margin-bottom: 16px; }
+label { display: grid; gap: 3px; min-width: 0; font-size: 12px; color: var(--muted); } label > * { width: 100%; min-width: 0; }
+#coverage, .muted, footer { color: var(--muted); font-size: 12px; } #coverage { margin-bottom: 12px; } #error { color: var(--danger); overflow-wrap: anywhere; }
+.table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 12px; }
+table { width: 100%; border-collapse: collapse; } th, td { padding: 11px 12px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+th { text-transform: none; font-size: 12px; font-weight: 600; color: var(--muted); background: var(--panel); white-space: nowrap; }
+tr:last-child td { border-bottom: 0; } td { min-width: 80px; max-width: 38ch; } td button { padding: 3px 7px; font-size: 12px; }
+.code { font: 12px/1.5 var(--mono); overflow-wrap: anywhere; } .number { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pill { display: inline-block; border: 1px solid var(--line); border-radius: 5px; padding: 1px 6px; white-space: nowrap; }
+[data-status="failed"], [data-status="cancelled"] { color: var(--danger); }
+footer { justify-content: space-between; margin-top: 10px; }
+.detail { padding: 18px; border: 1px solid var(--line); border-radius: 10px; margin-bottom: 16px; }
+dl { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); gap: 9px 16px; margin-bottom: 18px; } dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 20px; } .card { border: 1px solid var(--line); border-radius: 10px; padding: 16px; } .card strong { display: block; font-size: 25px; font-variant-numeric: tabular-nums; font-weight: 650; margin-top: 5px; }
+.empty { text-align: center; padding: 28px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); }
+@media (max-width: 650px) { main { padding: 12px; } h1 { font-size: 22px; } #filters { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); } th, td { padding: 8px; } .detail { padding: 12px; } dl { grid-template-columns: minmax(85px, 110px) minmax(0,1fr); gap: 6px 10px; } }
+</style>
+</head>
+<body>
+<main>
+<header><h1 id="title"></h1><button id="refresh" type="button">Refresh</button></header>
+<nav id="nav" aria-label="Console Apps"></nav>
+<section id="filters" aria-label="Filters"></section>
+<p id="coverage" role="status"></p>
+<p id="error" role="alert" hidden></p>
+<section id="result" aria-label="Results" aria-busy="true"></section>
+<footer><span id="status" role="status">Connecting…</span><button id="more" type="button" hidden>Load more</button></footer>
+</main>
+<script>/*veoveoApp*/</script>
+<script>
+(() => {
+  'use strict';
+  const page = '/*operationalPage*/';
+  const titles = { overview: 'Overview', actors: 'Actors', tasks: 'Tasks', usage: 'Usage', audit: 'Audit', logs: 'Logs' };
+  const el = id => document.getElementById(id);
+  const make = (tag, text, cls) => { const n = document.createElement(tag); if (text != null) n.textContent = text; if (cls) n.className = cls; return n; };
+  const button = (text, fn, cls) => { const b = make('button', text, cls); b.type = 'button'; b.addEventListener('click', fn); return b; };
+  const human = value => value == null ? 'Unknown' : String(value).replaceAll('_', ' ').replace(/^./, c => c.toUpperCase());
+  const fmtTime = value => value ? value.replace('T', ' ').replace(/\.\d+Z$/, 'Z') : '—';
+  const code = value => make('span', value || '—', 'code');
+  function brief(value) { if (!value) return '—'; return value.length > 30 ? `${value.slice(0,18)}…${value.slice(-8)}` : value; }
+  function compact(value, fn) { const n = fn ? button(brief(value),fn,'link code') : code(brief(value)); if(value) n.title=value; return n; }
+  const money = m => m ? `${m.amount} ${m.currency}` : '—';
+  const str = value => value == null ? '—' : String(value);
+  function nextDay(day) {
+    const time = Date.parse(`${day}T00:00:00Z`);
+    if (!Number.isFinite(time) || new Date(time).toISOString().slice(0,10) !== day) throw new Error('Enter a valid UTC date.');
+    return new Date(time + 86400000).toISOString().slice(0, 10);
+  }
+  const dateOnly = value => /^\d{4}-\d{2}-\d{2}$/.test(value || '');
+  const isoTime = (value, upper = false) => dateOnly(value) ? `${upper ? nextDay(value) : value}T00:00:00Z` : value;
+  const coverage = { retained_routes: 'Retained Task routes only. Expired routes are absent.', retained_observations: 'Retained Task observations. Details depend on the source environment.', installation_database_only: 'Installation database only. Isolated environments are excluded.', data_environment_only: 'Only the selected data environment is included.' };
+  const available = new Set([page]);
+  const controls = new Map();
+  let state = {}, cursor = null, busy = false, generation = 0, result, ready = false, loaded = [], initial = null;
+  el('title').textContent = titles[page]; document.title = titles[page];
+  const specs = {
+    overview: [],
+    actors: [['view','Participants',[['principals','Principals'],['servers','Servers']]], ['search','Search','search'], ['principal','Principal ID','text'], ['server','Server','text']],
+    tasks: [['principal','Principal ID','text'], ['server','Server','text'], ['from','From (UTC)','text'], ['to','Through (UTC)','text'], ['parent','Parent Task','text'], ['task','Task ID','text'], ['trace','Trace ID','text']],
+    usage: [['principal','Principal ID','text'], ['from','First UTC day','date'], ['to','Before UTC day (exclusive)','date']]
+  };
+  const fields = [['scope','Scope',[['own','My activity'],['tenant','Current tenant']]], ...specs[page]];
+  const allowedKeys = fields.map(([key]) => key);
+  function clean(args) {
+    const next = { scope: args.scope === 'tenant' ? 'tenant' : 'own' };
+    for (const key of allowedKeys.slice(1)) if (typeof args[key] === 'string' && args[key].trim()) next[key] = args[key].trim();
+    if (page === 'actors' && next.view === 'servers') delete next.principal;
+    else if (page === 'actors') { delete next.server; delete next.view; }
+    return next;
+  }
+  function error(message) { el('error').hidden = !message; el('error').textContent = message || ''; }
+  function readControls() { return clean(Object.fromEntries([...controls].map(([key, input]) => [key, input.value]))); }
+  function showControls() {
+    for (const [key, input] of controls) {
+      input.value = state[key] || (key === 'view' ? 'principals' : '');
+      if (page === 'actors' && ['principal', 'server'].includes(key)) input.parentElement.hidden = (key === 'principal') === (state.view === 'servers');
+    }
+  }
+  for (const [key, label, kind] of fields) {
+    const wrapper = make('label', label); let input;
+    if (Array.isArray(kind)) { input = make('select'); for (const [value, text] of kind) input.add(new Option(text, value)); }
+    else { input = make('input'); input.type = kind; input.maxLength = key === 'search' ? 128 : key === 'trace' ? 32 : 512; if (page === 'tasks' && ['from','to'].includes(key)) input.placeholder = 'YYYY-MM-DD or RFC3339'; }
+    input.name = key; controls.set(key, input); wrapper.append(input); el('filters').append(wrapper);
+    if (key === 'scope') input.addEventListener('change', () => setState({ scope: input.value }));
+    if (key === 'view') input.addEventListener('change', () => setState({ scope: state.scope, view: input.value }));
+  }
+  const search = () => setState(readControls());
+  const filterActions = make('div', null, 'actions');
+  filterActions.append(button('Apply', search, 'primary'), button('Clear', () => setState({ scope: state.scope, view: state.view })));
+  el('filters').append(filterActions);
+  el('filters').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement && !e.isComposing) { e.preventDefault(); search(); } });
+  async function setState(args, history = true) {
+    const next = clean(args);
+    if (JSON.stringify(next) === JSON.stringify(state) && !history) return;
+    const version = ++generation;
+    state = next; showControls();
+    cursor = null; loaded = []; result = null; busy = true;
+    el('result').replaceChildren(); el('result').setAttribute('aria-busy','true');
+    el('status').textContent = 'Loading…'; el('coverage').textContent = ''; el('more').hidden = true; error(null);
+    if (initial !== null) { clearTimeout(initial); initial = null; }
+    if (history && veoveoApp.appLocation()) {
+      const location = Object.fromEntries(allowedKeys.map(key => [key, state[key] || '']));
+      try { await veoveoApp.changeLocation('push', location); } catch { /* the read is still usable */ }
+    }
+    if (ready && version === generation) void load(false);
+  }
+  function open(target, args = {}) {
+    if (!available.has(target)) return;
+    const query = new URLSearchParams(Object.entries(args).filter(([, value]) => value != null && value !== ''));
+    void veoveoApp.openLink(`/apps/console/${target}${query.size ? '?' + query : ''}`).catch(failure => error(failure.message));
+  }
+  function addLink(container, target, label, args) { if (available.has(target)) container.append(button(label, () => open(target, args))); }
+  function setNav() {
+    const nav = el('nav'); nav.replaceChildren();
+    for (const target of Object.keys(titles)) if (available.has(target)) {
+      const b = button(titles[target], () => open(target, ['audit','logs'].includes(target) ? {} : {scope: state.scope}));
+      if (target === page) { b.setAttribute('aria-current', 'page'); b.disabled = true; }
+      nav.append(b);
+    }
+  }
+  async function catalog() {
+    try { let next; do {
+      const listed = await veoveoApp.request('resources/list', next ? {cursor: next} : {});
+      for (const r of listed.resources || []) for (const name of Object.keys(titles)) if (r.uri === `ui://console/${name}`) available.add(name);
+      next = listed.nextCursor;
+    } while (next); } catch { /* links stay absent if their catalog cannot be read */ }
+    setNav(); if (result && !busy) render();
+  }
+  function table(rows, columns, label) {
+    if (!rows.length) return make('p', 'No records match this scope and filter.', 'empty');
+    const wrap = make('div', null, 'table-wrap'), t = make('table'); t.setAttribute('aria-label', label);
+    const thead = make('thead'), tr = make('tr');
+    for (const [name] of columns) { const th = make('th', name); th.scope = 'col'; tr.append(th); } thead.append(tr); t.append(thead);
+    const tbody = make('tbody');
+    for (const row of rows) { const line = make('tr'); for (const [, value] of columns) { const td = make('td'); const v = value(row); if (v instanceof Node) td.append(v); else td.textContent = str(v); line.append(td); } tbody.append(line); }
+    t.append(tbody); wrap.append(t); return wrap;
+  }
+  function metadata(pairs) {
+    const dl = make('dl'); for (const [key, value] of pairs) { const dd = make('dd'); if (value instanceof Node) dd.append(value); else dd.textContent = str(value); dl.append(make('dt', key), dd); } return dl;
+  }
+  const actorArgs = principal => ({scope: state.scope, principal});
+  const serverArgs = server => ({scope: state.scope, view:'servers', server});
+  const actorLink = (principal, full = false) => principal && available.has('actors') ? (full ? button(principal, () => open('actors', actorArgs(principal)), 'link code') : compact(principal, () => open('actors', actorArgs(principal)))) : (full ? code(principal) : compact(principal));
+  const serverLink = server => available.has('actors') ? button(server, () => open('actors', serverArgs(server)), 'link') : server;
+  function taskLink(id, full = false) { const go = () => page === 'tasks' ? setState({scope:state.scope, task:id}) : open('tasks', {scope:state.scope, task:id}); return id && available.has('tasks') ? (full ? button(id,go,'link code') : compact(id,go)) : (full ? code(id) : compact(id)); }
+  function status(task) { const s = make('span', task.details ? human(task.details.status) : 'Unknown', 'pill'); s.dataset.status = task.details?.status || 'unknown'; return s; }
+  const taskCols = [['Task', r => taskLink(r.task)], ['Status', status], ['Type', r => r.details?.taskType || '—'], ['Owner', r => actorLink(r.owner)], ['Server', r => serverLink(r.server)], ['Routed (UTC)', r => fmtTime(r.routedAt)], ['Environment', r => human(r.environment)]];
+  const usageCols = [['UTC day', r => r.day], ['Participant', r => actorLink(r.principal)], ['Server', r => serverLink(r.server)], ['Kind', r => r.kind], ['Phase', r => human(r.phase)], ['Quantity', r => r.quantity], ['Amount', r => money(r.money)], ['Records', r => r.records], ['Work', r => available.has('tasks') ? button('View Tasks', () => open('tasks', {scope:state.scope, principal:r.principal, server:r.server, from:`${r.day}T00:00:00Z`, to:`${nextDay(r.day)}T00:00:00Z`})) : '—']];
+  function actorDetail(actor) {
+    const d = make('article', null, 'detail'); d.append(make('h2', actor.displayName), metadata([['Principal', code(actor.principal)], ['Kind', human(actor.kind)], ['Evidence', [actor.signedIn && 'Signed in', actor.recorded && 'Recorded', actor.configured && 'Configured'].filter(Boolean).join(' · ') || 'Current principal']]));
+    const actions = make('div', null, 'actions'); addLink(actions, 'tasks', 'View Tasks', actorArgs(actor.principal)); addLink(actions, 'usage', 'View Usage', actorArgs(actor.principal)); addLink(actions, 'audit', 'View Audit', {actor: actor.principal}); d.append(actions);
+    d.append(make('h3','Known clients'), table(actor.clients, [['Client',r => code(r.client)], ['Evidence',r => [r.current && 'Current',r.configured && 'Configured',r.signIn && 'Sign-in',r.observed && 'Observed'].filter(Boolean).join(' · ')]], 'Known clients'));
+    d.append(make('h3','Observed deployments'), table(actor.deployments, [['Server',r => button(r.server, () => setState(serverArgs(r.server)), 'link')], ['Deployment',r => code(r.deployment)], ['Participation',r => [r.owner && 'Owner',r.initiator && 'Initiator'].filter(Boolean).join(' · ')]], 'Observed deployments'));
+    if (actor.participationTruncated) d.append(make('p','Participation list is limited to its bounded sample. Follow Tasks for additional records.','muted'));
+    return d;
+  }
+  function taskDetail(task) {
+    const d = make('article', null, 'detail'); d.append(make('h2',task.details?.taskType || 'Task'), metadata([
+      ['Task',code(task.task)], ['Status',status(task)], ['Progress',task.details ? `${Math.round(task.details.progress * 100)}%` : '—'], ['Detail coverage',human(task.availability)], ['Environment',human(task.environment)], ['Profile',code(task.profile)], ['Server',serverLink(task.server)], ['Deployment',code(task.deployment)], ['Owner',actorLink(task.owner,true)], ['Owner kind',human(task.ownerKind)], ['Initiator',actorLink(task.initiator,true)], ['Invocation',human(task.invocationMode)], ['Client',code(task.client)], ['Reported session',code(task.reportedSession)], ['Request',code(task.requestId)], ['Trace',code(task.traceId)], ['Parent',taskLink(task.parent,true)], ['Routed',fmtTime(task.routedAt)], ['Route expiry',fmtTime(task.routeExpiresAt)], ['Route retained',task.routeRetained == null ? 'Unknown' : task.routeRetained ? 'Yes' : 'No'], ['Created',fmtTime(task.details?.createdAt)], ['Started',fmtTime(task.details?.startedAt)], ['Updated',fmtTime(task.details?.updatedAt)], ['Completed',fmtTime(task.details?.completedAt)]
+    ]));
+    const actions = make('div', null, 'actions'); actions.append(button('View children',()=>setState({scope:state.scope,parent:task.task}))); addLink(actions,'usage','Owner usage',actorArgs(task.owner)); if (task.traceId) { addLink(actions,'audit','View trace in Audit',{trace:task.traceId,at:task.routedAt}); addLink(actions,'logs','View trace in Logs',{trace:task.traceId,at:task.routedAt}); } d.append(actions);
+    d.append(make('h3','Recorded costs')); if (!task.costAvailable) d.append(make('p','Cost records could not be read from the source environment.','muted')); else d.append(table(task.cost,[['Phase',r=>human(r.phase)],['Amount',r=>money(r.money)],['Records',r=>r.records]],'Task costs')); return d;
+  }
+  function moneyTotals(rows) {
+    // Decimal money remains exact, including amounts outside Number's precision.
+    const totals = new Map();
+    for (const r of rows) {
+      if (!r.money) continue;
+      const match = /^(-?)(\d+)(?:\.(\d+))?$/.exec(String(r.money.amount));
+      if (!match) continue;
+      const fraction = match[3] || '', scale = fraction.length;
+      const units = BigInt(match[1] + match[2] + fraction);
+      const key = `${r.phase} ${r.money.currency}`;
+      const current = totals.get(key) || {phase:r.phase,currency:r.money.currency,units:0n,scale:0};
+      const common = Math.max(scale,current.scale);
+      current.units = current.units * 10n ** BigInt(common-current.scale) + units * 10n ** BigInt(common-scale);
+      current.scale=common; totals.set(key,current);
+    }
+    return [...totals.values()].map(r => {
+      const sign = r.units < 0n ? '-' : '';
+      const decimal = String(r.units < 0n ? -r.units : r.units).padStart(r.scale+1,'0');
+      return {...r, amount:sign+(r.scale?`${decimal.slice(0,-r.scale)}.${decimal.slice(-r.scale)}`:decimal)};
+    });
+  }
+  function overviewCard(label,value,hint) {
+    const card=make('div',null,'card'); card.append(make('span',label,'muted'),make('strong',value),make('span',hint,'muted')); return card;
+  }
+  function render() {
+    const area = el('result'); area.replaceChildren(); if (!result) return;
+    el('coverage').textContent = `Scope: ${state.scope === 'tenant' ? 'Current tenant' : 'My activity'}`;
+    if (page === 'actors') {
+      if (state.view === 'servers') {
+        el('coverage').textContent += ' · Observed deployments within the selected scope.';
+        area.append(table(loaded,[['Server',r=>button(r.server,()=>setState(serverArgs(r.server)),'link')],['Deployment',r=>compact(r.deployment)],['Visible Tasks',r=>r.tasks],['Work',r=>available.has('tasks')?button('View Tasks',()=>open('tasks',{scope:state.scope,server:r.server})):'—']],'Observed deployments'));
+      } else if (state.principal && loaded.length === 1) area.append(actorDetail(loaded[0]));
+      else area.append(table(loaded,[['Name',r=>button(r.displayName,()=>setState(actorArgs(r.principal)),'link')],['Principal',r=>compact(r.principal)],['Kind',r=>human(r.kind)],['Evidence',r=>[r.signedIn&&'Signed in',r.recorded&&'Recorded',r.configured&&'Configured'].filter(Boolean).join(' · ')||'Current principal']],'Principals'));
+    } else if (page === 'tasks') {
+      el('coverage').textContent += ` · ${coverage[result.coverage] || 'Coverage unavailable.'}`;
+      if (state.task && loaded.length === 1) area.append(taskDetail(loaded[0])); else area.append(table(loaded,taskCols,'Tasks'));
+    } else if (page === 'usage') {
+      el('coverage').textContent += ` · ${coverage[result.coverage] || 'Coverage unavailable.'} · ${result.from} through the day before ${result.to}`;
+      area.append(table(loaded,usageCols,'Daily usage'));
+    } else {
+      el('coverage').textContent += ` · ${coverage[result.taskCoverage] || 'Task coverage unavailable.'}`;
+      const cards = make('section',null,'cards');
+      cards.append(overviewCard('Retained Tasks',result.retainedTaskCount,'Visible Task observations'));
+      const counts = new Map();
+      for (const task of result.recentTasks) { const key = task.details?.status || 'unknown'; counts.set(key,(counts.get(key)||0)+1); }
+      for (const [key,count] of counts) cards.append(overviewCard(human(key),count,result.taskPageTruncated?'Recent Task sample':'Retained Tasks'));
+      for (const total of moneyTotals(result.usageRows)) cards.append(overviewCard(`${human(total.phase)} · ${total.currency}`,total.amount,result.usagePageTruncated?'Partial daily usage':'Daily usage'));
+      if (!result.usageRows.some(r=>r.money)) cards.append(overviewCard('Recorded amounts','—','No monetary amounts in the displayed usage rows'));
+      area.append(cards);
+      const taskHeader=make('header'); taskHeader.append(make('h2','Recent Tasks')); addLink(taskHeader,'tasks','All Tasks',{scope:state.scope}); area.append(taskHeader,table(result.recentTasks,taskCols,'Recent Tasks'));
+      const usageHeader=make('header'); usageHeader.append(make('h2',`Usage · ${result.usageDay}`)); addLink(usageHeader,'usage','All Usage',{scope:state.scope}); area.append(usageHeader,make('p',coverage[result.usageCoverage]||'Usage coverage unavailable.','muted'),table(result.usageRows,usageCols,'Today’s usage'));
+    }
+  }
+  async function load(more) {
+    if (more && (busy || !cursor)) return;
+    const version = ++generation, args = {...state};
+    if (!more) { cursor = null; loaded = []; result = null; el('result').replaceChildren(); }
+    if (more) args.cursor=cursor;
+    busy=true; error(null); el('status').textContent='Loading…'; el('result').setAttribute('aria-busy','true'); el('more').disabled=true; el('more').hidden=!cursor;
+    try {
+      if (page === 'tasks') { if (args.from) args.from=isoTime(args.from); if (args.to) args.to=isoTime(args.to,true); }
+      const reply=await veoveoApp.tool(page,args); if (version!==generation) return;
+      if (page==='usage') { controls.get('from').value=reply.from; controls.get('to').value=reply.to; }
+      result=reply; loaded.push(...(page==='actors'&&state.view==='servers'?reply.servers:reply.rows||[])); cursor=reply.nextCursor||null; render();
+      el('status').textContent=page==='overview'?'Updated':`${loaded.length} record${loaded.length===1?'':'s'}${cursor?' shown':''}`;
+    } catch(failure) { if(version!==generation)return; error(failure.message); el('status').textContent=loaded.length?`${loaded.length} records shown`:'Read unavailable. Check your grant or select My activity.'; }
+    finally { if(version===generation){ busy=false; el('result').setAttribute('aria-busy','false'); el('more').hidden=!cursor; el('more').disabled=false; } }
+  }
+  el('refresh').addEventListener('click',()=>{if(ready)void load(false);}); el('more').addEventListener('click',()=>void load(true));
+  veoveoApp.onToolInput(args=>{ void setState(args,false); });
+  state=clean({}); showControls(); setNav();
+  void veoveoApp.connect(titles[page]).then(()=>{ready=true;initial=setTimeout(()=>{initial=null;void load(false);},25);void catalog();}).catch(failure=>{error(failure.message);el('status').textContent='Connection unavailable';});
+})();
+</script>
+</body>
+</html>

@@ -3588,6 +3588,7 @@ dependencies = [
  "veoveo-skills",
  "veoveo-store",
  "veoveo-types",
+ "veoveo-usage-contract",
 ]
 
 [[package]]

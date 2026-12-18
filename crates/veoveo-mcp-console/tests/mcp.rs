@@ -361,6 +361,11 @@ async fn hub_route(
     {
         return audit_answer(&method, operation, body, &query);
     }
+    if let Some(page) = uri.path().split_once("/console/").map(|(_, page)| page) {
+        assert_eq!(method, Method::GET);
+        assert!(body.is_none());
+        return operational_answer(page, &query);
+    }
     if let Some(answer) = sharing(&method, uri.path(), &body.clone().unwrap_or_default()) {
         return answer;
     }
@@ -435,7 +440,30 @@ fn hub_routes(requests: Requests) -> Router {
         .route("/computer/status", get(hub_route))
         .route("/computer/restart", any(hub_route))
         .route("/admin/{profile}/console/audit/{action}", any(hub_route))
+        .route("/admin/{profile}/console/{page}", get(hub_route))
         .with_state(requests)
+}
+
+fn operational_answer(page: &str, query: &[(String, String)]) -> Response {
+    let scope = query
+        .iter()
+        .find(|(name, _)| name == "scope")
+        .map(|(_, value)| value.as_str())
+        .unwrap_or("own");
+    let value = match page {
+        "actors" => json!({"scope":scope,"rows":[],"nextCursor":null}),
+        "tasks" => {
+            json!({"scope":scope,"rows":[],"remainingCount":0,"nextCursor":null,"coverage":"retained_routes"})
+        }
+        "usage" => {
+            json!({"scope":scope,"from":"2026-11-01","to":"2026-11-02","rows":[],"nextCursor":null,"coverage":"installation_database_only"})
+        }
+        "overview" => {
+            json!({"scope":scope,"retainedTaskCount":0,"recentTasks":[],"taskCoverage":"retained_routes","taskPageTruncated":false,"usageDay":"2026-11-01","usageRows":[],"usageCoverage":"installation_database_only","usagePageTruncated":false})
+        }
+        _ => return StatusCode::NOT_FOUND.into_response(),
+    };
+    axum::Json(value).into_response()
 }
 
 fn audit_answer(
@@ -826,6 +854,7 @@ async fn every_tool_requires_its_console_permission() {
     assert_eq!(
         names,
         [
+            "actors",
             "audit_open_view",
             "audit_partitions",
             "audit_records",
@@ -836,19 +865,25 @@ async fn every_tool_requires_its_console_permission() {
             "factory",
             "groups",
             "logs",
+            "overview",
             "repository_access",
             "select",
             "set_group_member",
             "share_repository",
             "status",
+            "tasks",
+            "usage",
             "watch"
         ]
     );
     for (tool, access) in &AUTHORIZATION.requirements.tools {
-        let permission = if tool.as_str().starts_with("audit_") {
-            ConsolePermission::AuditRead
-        } else {
-            ConsolePermission::Use
+        let permission = match tool.as_str() {
+            "actors" => ConsolePermission::ActorsRead,
+            "tasks" => ConsolePermission::TasksRead,
+            "usage" => ConsolePermission::UsageRead,
+            "overview" => ConsolePermission::OverviewRead,
+            name if name.starts_with("audit_") => ConsolePermission::AuditRead,
+            _ => ConsolePermission::Use,
         };
         assert_eq!(
             *access,
@@ -866,6 +901,95 @@ async fn every_tool_requires_its_console_permission() {
         .await;
     assert!(answer.to_string().contains("console.use"), "{answer}");
     assert!(requests.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn operational_apps_and_reads_require_independent_permissions() {
+    use ConsolePermission::*;
+    let pages = [
+        ("actors", ActorsRead),
+        ("tasks", TasksRead),
+        ("usage", UsageRead),
+        ("overview", OverviewRead),
+    ];
+    let (denied, seen, _) = console(&[Use, AuditRead, LogsRead]).await;
+    for (page, permission) in pages {
+        let failure = call(&denied, page, json!({})).await.unwrap_err();
+        assert!(failure.contains(permission.name().as_str()), "{failure}");
+    }
+    assert!(seen.lock().unwrap().is_empty());
+
+    for (page, permission) in pages {
+        let (reader, seen, _) = console(&[permission]).await;
+        let args = match page {
+            "actors" => json!({"scope":"tenant","search":"alpha & beta","limit":7}),
+            "tasks" => {
+                json!({"server":"media","parent":"gtr_fixture","from":"2026-11-01T00:00:00Z","to":"2026-11-02T00:00:00Z"})
+            }
+            "usage" => json!({"from":"2026-11-01","to":"2026-11-02"}),
+            _ => json!({}),
+        };
+        let result = call(&reader, page, args.clone()).await.unwrap();
+        assert_eq!(
+            result["scope"],
+            args.get("scope").cloned().unwrap_or(json!("own"))
+        );
+        {
+            let seen = seen.lock().unwrap();
+            assert_eq!(seen.len(), 1);
+            let request = &seen[0];
+            assert_eq!(request.method, Method::GET);
+            assert_eq!(
+                request.path,
+                format!("/admin/{MESH_PROFILE}/console/{page}")
+            );
+            assert_eq!(request.acting_server, SLUG);
+            assert!(!request.caller.is_empty());
+            assert!(request.permissions.is_empty());
+            assert!(request.body.is_none());
+            let query: std::collections::BTreeMap<_, _> = request.query.iter().cloned().collect();
+            assert_eq!(query["scope"], result["scope"].as_str().unwrap());
+            if page == "actors" {
+                assert_eq!(query["search"], "alpha & beta");
+                assert_eq!(query["limit"], "7");
+            }
+            if page == "tasks" {
+                assert_eq!(query["parent"], "gtr_fixture");
+                assert_eq!(query["server"], "media");
+            }
+            if page == "usage" {
+                assert_eq!(query["to"], "2026-11-02");
+            }
+        }
+        let uri = format!("ui://console/{page}");
+        let document = reader
+            .request(SLUG, "resources/read", json!({"uri":uri}))
+            .await;
+        let html = document["result"]["contents"][0]["text"].as_str().unwrap();
+        assert!(html.contains("const veoveoApp"));
+        assert!(html.contains(&format!("const page = '{page}'")));
+        assert!(html.contains("veoveoApp.onToolInput"));
+        assert!(!html.contains("<form"));
+        for (other, _) in pages.into_iter().filter(|(other, _)| *other != page) {
+            let response = reader
+                .request(
+                    SLUG,
+                    "resources/read",
+                    json!({"uri":format!("ui://console/{other}")}),
+                )
+                .await;
+            assert!(response.get("error").is_some());
+        }
+        let listed = reader.request(SLUG, "tools/list", json!({})).await;
+        let tool = listed["result"]["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|tool| tool["name"] == page)
+            .unwrap();
+        assert_eq!(tool["_meta"]["ui"]["resourceUri"], uri);
+        assert_eq!(tool["_meta"]["ui"]["visibility"], json!(["app"]));
+    }
 }
 
 #[tokio::test]

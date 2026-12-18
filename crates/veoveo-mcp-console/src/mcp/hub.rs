@@ -52,6 +52,8 @@ pub enum HubError {
     },
     #[error("the Hub's answer is not what console reads: {0}")]
     Decode(#[from] serde_json::Error),
+    #[error("invalid operational query")]
+    OperationalQuery,
 }
 
 /// The RFC 9457 problem detail the Hub answers an error with.
@@ -405,6 +407,38 @@ impl Hub {
             }) => Ok(AuditRecords::ViewExpired),
             Err(error) => Err(error),
         }
+    }
+
+    /// A closed, caller-bound operational read. Only a fixed page and scalar
+    /// fields from the typed request can enter the URL.
+    pub(super) async fn operational_read<Q: Serialize, T: DeserializeOwned>(
+        &self,
+        client: &HubClient,
+        profile: &HubProfileId,
+        page: super::operational::Page,
+        request: &Q,
+    ) -> Result<T, HubError> {
+        let mut url = self.route(&["admin", profile.as_str(), "console", page.path()], &[]);
+        let value = serde_json::to_value(request)?;
+        let fields = value.as_object().ok_or(HubError::OperationalQuery)?;
+        {
+            let mut query = url.query_pairs_mut();
+            for (key, value) in fields {
+                match value {
+                    serde_json::Value::String(value) => {
+                        query.append_pair(key, value);
+                    }
+                    serde_json::Value::Number(value) => {
+                        query.append_pair(key, &value.to_string());
+                    }
+                    _ => return Err(HubError::OperationalQuery),
+                }
+            }
+        }
+        let answer = self
+            .send(client, Method::GET, url, None, Duration::from_secs(24))
+            .await?;
+        decode(&answer)
     }
 
     fn audit_route(

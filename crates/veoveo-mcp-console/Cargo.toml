@@ -22,6 +22,7 @@ contract = [
     "dep:veoveo-audit-contract",
     "dep:veoveo-hub-sdk",
     "dep:veoveo-types",
+    "dep:veoveo-usage-contract",
 ]
 # The hosted server: MCP through the SDK, calls to the Hub and the log store, and the
 # binary.
@@ -54,6 +55,7 @@ serde = { workspace = true, optional = true }
 veoveo-audit-contract = { workspace = true, optional = true }
 veoveo-hub-sdk = { workspace = true, features = ["contract"], optional = true }
 veoveo-types = { workspace = true, optional = true }
+veoveo-usage-contract = { workspace = true, optional = true }
 
 anyhow = { workspace = true, optional = true }
 axum = { workspace = true, optional = true }

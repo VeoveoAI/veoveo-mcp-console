@@ -7,6 +7,7 @@ mod audit;
 mod computer;
 mod factory;
 mod logs;
+mod operational;
 mod permissions;
 mod repository;
 mod selection;
@@ -29,6 +30,7 @@ pub use factory::{
 pub use logs::{
     DEFAULT_LOG_LINES, LogLine, LogSource, Logs, LogsRequest, MAX_LOG_LINE_BYTES, MAX_LOG_LINES,
 };
+pub use operational::*;
 pub use permissions::{ConsolePermission, ConsoleScope};
 pub use repository::{CreateRepositoryRequest, Repository};
 pub use selection::{SelectRequest, Selection, WatchRequest, Watching};

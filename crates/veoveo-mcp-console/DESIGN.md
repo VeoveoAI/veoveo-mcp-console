@@ -285,6 +285,15 @@ in both host themes.
 | `usage` | Select a range of UTC days and inspect the recorded quantities by participant, server and kind. | Open the corresponding actor or work. Show estimates separately from charges and keep currencies and unlike units separate. |
 | `overview` | See the scope, coverage, totals and recent work together. | Follow the supporting records in the Apps the caller may use. |
 
+Each page's typed App-only tool calls `GET /admin/{profile}/console/{page}`
+with the SDK's caller-bound Hub bearer. Its separate read permission carries
+Sensitive risk. The Hub admits the exact signed App and current caller for
+that surface; tenant scope additionally requires the Hub's administrator
+role and policy. The Console neither caches authority nor broadens scope.
+The Actors Servers view represents observations of execution deployments,
+with links to their visible Tasks. A reported agent session is evidence from
+a client, and stays distinct from a principal and a recorded Task parent.
+
 The reader starts with their own work. An authorized administrator may
 select the current tenant. A scope change clears the previous results,
 selection and cursor. The interface distinguishes a successful empty

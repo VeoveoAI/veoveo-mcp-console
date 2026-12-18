@@ -108,6 +108,8 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
     </div>
     <dl id="metadata"></dl>
     <button id="trace-logs" hidden>View trace in Logs</button>
+    <button id="view-actor" hidden>View actor</button>
+    <button id="view-task" hidden>View Task</button>
     <p id="trace-error" role="alert" hidden></p>
     <h2>Event detail</h2>
     <pre id="detail-content"></pre>
@@ -122,7 +124,13 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
   const filterValue = (name) => filters.querySelector(`[name="${name}"]`).value;
   const receipts = new Map();
   let partitions = [], query = null, cursor = null, count = 0, generation = 0, busy = false;
-  let selectedRecord = null;
+  let selectedRecord = null, linkedAt = null;
+  const available = new Set();
+  const taskId = entry => [entry?.target, entry?.via?.task].find(value => typeof value === 'string' && /^gtr_[A-Za-z0-9_-]{43}$/.test(value));
+  function openLinked(page, args) {
+    const query = new URLSearchParams(args);
+    void veoveoApp.openLink(`/apps/console/${page}?${query}`).catch(failure => error(failure.message));
+  }
 
   function error(message) {
     el("error").textContent = message || "";
@@ -154,12 +162,12 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
       el("metadata").append(term, field);
     }
     el("detail-content").textContent = JSON.stringify(entry.detail, null, 2);
-    el("trace-logs").hidden = true;
+    el("trace-logs").hidden = !available.has("logs");
+    el("view-actor").hidden = !available.has("actors") || !entry.actor;
+    el("view-task").hidden = !available.has("tasks") || !(taskId(entry) || entry.traceId);
     el("trace-error").hidden = true;
     el("details").showModal();
-    void canOpenLogs().then((allowed) => {
-      if (selectedRecord === entry) el("trace-logs").hidden = !allowed;
-    });
+
   }
 
   function renderRow(entry) {
@@ -233,8 +241,9 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
   function search() {
     const partition = partitions[Number(partitionSelect.value)];
     if (!partition) return;
-    const until = new Date();
-    const from = new Date(until.getTime() - Number(filterValue("range")) * 3_600_000);
+    const window = linkedAt && filterValue("range") === "linked";
+    const until = window ? new Date(linkedAt + 300000) : new Date();
+    const from = window ? new Date(linkedAt - 300000) : new Date(until.getTime() - Number(filterValue("range")) * 3_600_000);
     query = { partition, from: from.toISOString(), until: until.toISOString() };
     for (const name of ["class", "actor", "target", "outcome", "trace"]) {
       query[name] = filterValue(name).trim() || null;
@@ -248,19 +257,39 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
     void load(query, null, ++generation);
   }
 
-  async function canOpenLogs() {
+  async function readCatalog() {
     try {
       let next;
       do {
         const catalog = await veoveoApp.request("resources/list", next ? { cursor: next } : {});
-        if (catalog.resources.some((resource) => resource.uri === "ui://console/logs")) {
-          return true;
+        for (const resource of catalog.resources) for (const name of ["logs", "actors", "tasks"]) {
+          if (resource.uri === `ui://console/${name}`) available.add(name);
         }
         next = catalog.nextCursor;
       } while (next);
+      el("open-logs").hidden = !available.has("logs");
+      if (selectedRecord) {
+        el("trace-logs").hidden = !available.has("logs");
+        el("view-actor").hidden = !available.has("actors") || !selectedRecord.actor;
+        el("view-task").hidden = !available.has("tasks") || !(taskId(selectedRecord) || selectedRecord.traceId);
+      }
     } catch {}
-    return false;
   }
+  veoveoApp.onToolInput(args => {
+    for (const name of ["actor", "target", "trace"]) {
+      const input = filters.querySelector(`[name="${name}"]`);
+      input.value = typeof args[name] === "string" ? args[name].slice(0, input.maxLength) : "";
+    }
+    const at = typeof args.at === "string" ? Date.parse(args.at) : NaN;
+    linkedAt = Number.isFinite(at) && at > 0 ? at : null;
+    const range = filters.querySelector('[name="range"]');
+    range.querySelector('[value="linked"]')?.remove();
+    if (linkedAt) {
+      range.add(new Option(`Trace window · ${new Date(at).toISOString()}`, "linked"));
+      range.value = "linked";
+    } else range.value = "24";
+    if (partitions.length) search();
+  });
 
   el("search").addEventListener("click", search);
   filters.addEventListener("keydown", (event) => {
@@ -285,6 +314,8 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
       el("trace-error").hidden = false;
     });
   });
+  el("view-actor").addEventListener("click", () => { if (selectedRecord?.actor) openLinked("actors", {principal:selectedRecord.actor, scope:"tenant"}); });
+  el("view-task").addEventListener("click", () => { const task=taskId(selectedRecord); if (task) openLinked("tasks", {task, scope:"tenant"}); else if (selectedRecord?.traceId) openLinked("tasks", {trace:selectedRecord.traceId, scope:"tenant"}); });
   el("close-details").addEventListener("click", () => el("details").close());
   el("details").addEventListener("close", () => {
     selectedRecord = null;
@@ -295,7 +326,7 @@ pre { padding: 10px; border-radius: 8px; background: var(--soft); white-space: p
 
   async function start() {
     await veoveoApp.connect("Audit");
-    void canOpenLogs().then((allowed) => { el("open-logs").hidden = !allowed; });
+    void readCatalog();
     const listed = await veoveoApp.tool("audit_partitions", {});
     partitions = listed.partitions;
     if (partitions.length === 0) {

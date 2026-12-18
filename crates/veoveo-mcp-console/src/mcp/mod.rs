@@ -8,6 +8,7 @@ pub mod computer;
 mod declarations;
 pub mod hub;
 pub mod logs;
+mod operational;
 mod requirements;
 mod setup;
 
@@ -461,7 +462,7 @@ static ROUTES: LazyLock<Routes<ConsoleMcp>> = LazyLock::new(|| {
         )
         .calls_hub()
         .descriptions(computer::DESCRIPTIONS.clone());
-    audit::register(app::register(routes)).build()
+    operational::register(audit::register(app::register(routes))).build()
 });
 
 impl DomainServer for ConsoleMcp {
@@ -493,7 +494,15 @@ mod tests {
                 .iter()
                 .map(|permission| permission.permission.as_str())
                 .collect::<Vec<_>>(),
-            ["console.audit.read", "console.logs.read", "console.use"]
+            [
+                "console.actors.read",
+                "console.audit.read",
+                "console.logs.read",
+                "console.overview.read",
+                "console.tasks.read",
+                "console.usage.read",
+                "console.use"
+            ]
         );
     }
 }

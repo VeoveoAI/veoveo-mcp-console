@@ -94,6 +94,9 @@ mod tests {
                 || address == "ui://console/factory"
                 || address == super::super::app::LOGS_APP_URI
                 || address == super::super::audit::URI
+                || super::super::operational::Page::ALL
+                    .iter()
+                    .any(|page| address == page.uri())
         }),);
     }
 }
