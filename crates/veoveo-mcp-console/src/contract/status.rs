@@ -16,8 +16,8 @@ pub struct StatusRequest {
     pub repository: String,
     /// The branch whose instance to report.
     pub branch: String,
-    /// A link at the top level of the branch, such as `team-a`, whose runner to report
-    /// instead: the instance that serves the linked repository's tracked branch with the
+    /// The name of a top-level link in the branch whose runner to report instead:
+    /// the instance that serves the linked repository's tracked branch with the
     /// branch's program. Its status follows the caller's grant on the linked repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub link: Option<String>,
