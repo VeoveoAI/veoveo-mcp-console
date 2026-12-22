@@ -3,10 +3,11 @@ use chrono::{DateTime, NaiveDate, Utc};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use veoveo_audit_contract::{AuditRequestId, AuditTraceId};
+use veoveo_hub_sdk::registration::{Access, Risk};
 use veoveo_hub_sdk::{
     CanonicalTaskId, DeploymentId, HubProfileId, OAuthClientId, PrincipalKind, SingleOutput, tool,
 };
-use veoveo_types::{PrincipalId, ServerSlug, Sha256Digest};
+use veoveo_types::{GroupId, PermissionName, PrincipalId, RoleId, ServerSlug, Sha256Digest};
 use veoveo_usage_contract::{Money, Quantity, UsageKind, UsagePhase};
 
 use super::ConsoleProvider;
@@ -69,8 +70,49 @@ pub struct Participation {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ActorAccess {
+    pub own: bool,
+    pub roles: Vec<AssignedRole>,
+    pub permissions: Option<Vec<ActorPermission>>,
+    pub truncated: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct AssignedRole {
+    pub name: RoleId,
+    pub source: RoleSource,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(
+    deny_unknown_fields,
+    rename_all = "camelCase",
+    tag = "kind",
+    content = "group"
+)]
+pub enum RoleSource {
+    Direct,
+    Group(GroupId),
+    Tenant,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub struct ActorPermission {
+    pub server: ServerSlug,
+    pub name: PermissionName,
+    pub access: Access,
+    pub risks: std::collections::BTreeSet<Risk>,
+    pub denied: bool,
+    pub granted_by: Vec<RoleId>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Actor {
+    pub access: Option<ActorAccess>,
     pub principal: PrincipalId,
     pub kind: PrincipalKind,
     pub display_name: String,

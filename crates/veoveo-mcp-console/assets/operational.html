@@ -37,6 +37,15 @@ dl { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); 
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 20px; } .card { border: 1px solid var(--line); border-radius: 10px; padding: 16px; } .card strong { display: block; font-size: 25px; font-variant-numeric: tabular-nums; font-weight: 650; margin-top: 5px; }
 .empty { text-align: center; padding: 28px; border: 1px solid var(--line); border-radius: 10px; color: var(--muted); }
 @media (max-width: 650px) { #filters { grid-template-columns: repeat(auto-fit, minmax(135px, 1fr)); } th, td { padding: 8px; } .detail { padding: 12px; } dl { grid-template-columns: minmax(85px, 110px) minmax(0,1fr); gap: 6px 10px; } }
+.assignment { display: grid; gap: 2px; padding: 9px 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); overflow-wrap: anywhere; }
+.assignment strong { color: var(--accent); }
+.access input { width: min(100%, 36ch); }
+.permissions { border: 1px solid var(--line); border-radius: 8px; }
+.permissions details + details { border-top: 1px solid var(--line); }
+.permissions summary { padding: 9px 12px; font-weight: 600; cursor: pointer; overflow-wrap: anywhere; }
+.permissions summary:hover, .permissions details[open] summary { background: var(--panel); }
+.permissions summary span { float: right; font-weight: 400; }
+.permissions .table-wrap { margin: 0; border: none; border-radius: 0; }
 </style>
 </head>
 <body>
@@ -99,7 +108,7 @@ dl { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); 
   function showControls() {
     for (const [key, input] of controls) {
       input.value = state[key] || (key === 'view' ? 'principals' : '');
-      if (page === 'actors' && ['principal', 'server', 'search'].includes(key)) input.parentElement.hidden = state.view === 'sessions' || (key === 'principal' && state.view === 'servers') || (key === 'server' && state.view !== 'servers');
+      if (page === 'actors' && ['principal', 'server', 'search'].includes(key)) input.parentElement.hidden = (state.scope === 'own' && !state.view && !state[key]) || state.view === 'sessions' || (key === 'principal' && state.view === 'servers') || (key === 'server' && state.view !== 'servers');
       if (page === 'actors' && key === 'view') input.querySelector('[value="sessions"]').disabled = state.scope === 'tenant';
       if (page === 'tasks' && key === 'session') input.parentElement.hidden = state.scope === 'tenant';
     }
@@ -174,9 +183,73 @@ dl { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); 
   function status(task) { const s = make('span', task.details ? human(task.details.status) : 'Unknown', 'pill'); s.dataset.status = task.details?.status || 'unknown'; return s; }
   const taskCols = [['Task', r => taskLink(r.task)], ['Status', status], ['Type', r => r.details?.taskType || '—'], ['Owner', r => actorLink(r.owner)], ['Server', r => serverLink(r.server)], ['Routed (UTC)', r => fmtTime(r.routedAt)], ['Environment', r => human(r.environment)]];
   const usageCols = [['UTC day', r => r.day], ['Participant', r => actorLink(r.principal)], ['Server', r => serverLink(r.server)], ['Kind', r => r.kind], ['Phase', r => human(r.phase)], ['Quantity', r => r.quantity], ['Amount', r => money(r.money)], ['Records', r => r.records], ['Work', r => available.has('tasks') ? button('View Tasks', () => open('tasks', {scope:state.scope, principal:r.principal, server:r.server, from:`${r.day}T00:00:00Z`, to:`${nextDay(r.day)}T00:00:00Z`})) : '—']];
+  function roleNames(access) {
+    if (!access) return 'Unavailable';
+    const names = [...new Set(access.roles.map(role => role.name))].join(', ');
+    return access.truncated ? names + ' …' : names || 'No assigned roles';
+  }
+  function accessPanel(access) {
+    const panel = make('section', null, 'access');
+    panel.append(make('h3', access?.own ? 'My access' : 'Installation access'));
+    if (!access) { panel.append(make('p', 'Access information is unavailable.', 'muted')); return panel; }
+    const roles = make('div', null, 'actions');
+    for (const {name, source} of access.roles) {
+      const role = make('div', null, 'assignment');
+      const origin = source.kind === 'group' ? 'Group · ' + source.group : source.kind === 'tenant' ? 'Everyone in this tenant' : 'Assigned directly';
+      role.append(make('strong', name), make('span', origin, 'muted'));
+      roles.append(role);
+    }
+    panel.append(roles);
+    if (!access.roles.length) roles.append(make('span', 'No assigned roles', 'muted'));
+    if (access.truncated) panel.append(make('p', 'This list reached its display limit. Some roles or permissions may be missing.'));
+    if (!access.permissions) { panel.append(make('p', 'Permission details are unavailable.', 'muted')); return panel; }
+    const tools = make('div', null, 'actions');
+    const query = make('input'), filter = make('select'), count = make('span', null, 'muted');
+    query.type = 'search'; query.placeholder = 'Search permissions, servers, roles or risks';
+    query.setAttribute('aria-label', 'Search permissions');
+    filter.setAttribute('aria-label', 'Role coverage');
+    for (const [key, label] of [['all','All permissions'],['granted','Granted by role'],['missing','No matching role'],['denied','Denied by installation']]) filter.add(new Option(label,key));
+    count.setAttribute('role','status');
+    tools.append(query,filter,count);
+    const groups = make('div', null, 'permissions');
+    panel.append(make('h3','Permissions by server'), tools, make('p','These are the permissions declared by the selected servers. Each request still checks the active profile, selected deployment and access to the specific resource. Tenant views require separate administrator access.','muted'), groups);
+    const coverage = row => row.denied ? 'denied' : row.grantedBy.length ? 'granted' : 'missing';
+    function renderPermissions() {
+      const servers = new Map(), term = query.value.toLowerCase().trim();
+      let matches = 0;
+      for (const row of access.permissions) {
+        if (filter.value !== 'all' && filter.value !== coverage(row)) continue;
+        if (term && ![row.name, row.server, row.access, ...row.risks, ...row.grantedBy].some(field => field.toLowerCase().includes(term))) continue;
+        if (!servers.has(row.server)) servers.set(row.server, []);
+        servers.get(row.server).push(row);
+        matches++;
+      }
+      groups.replaceChildren();
+      count.textContent = matches + ' of ' + access.permissions.length;
+      if (!matches) groups.append(make('p', access.permissions.length ? 'No permissions match these filters.' : 'No declarations were returned for the selected servers.', 'empty'));
+      for (const [server, rows] of servers) {
+        const details = make('details'), summary = make('summary', server);
+        const granted = rows.filter(row => coverage(row) === 'granted').length;
+        summary.append(make('span', granted + ' of ' + rows.length + ' granted by role', 'muted'));
+        details.open = servers.size === 1;
+        details.append(summary, table(rows, [
+          ['Permission', row => code(row.name)],
+          ['Access', row => make('span', human(row.access), 'pill')],
+          ['Risks', row => row.risks.map(human).join(' · ') || 'None declared'],
+          ['Granted by', row => row.denied ? 'Denied by installation' : row.grantedBy.join(', ') || 'No matching role']
+        ], server + ' permissions'));
+        groups.append(details);
+      }
+    }
+    query.addEventListener('input', renderPermissions);
+    filter.addEventListener('change', renderPermissions);
+    renderPermissions();
+    return panel;
+  }
   function actorDetail(actor) {
     const d = make('article', null, 'detail'); d.append(make('h2', actor.displayName), metadata([['Principal', code(actor.principal)], ['Kind', human(actor.kind)], ['Evidence', [actor.signedIn && 'Signed in', actor.recorded && 'Recorded', actor.configured && 'Configured'].filter(Boolean).join(' · ') || 'Current principal']]));
     const actions = make('div', null, 'actions'); if(state.scope==='own') actions.append(button('Show my agent sessions',()=>setState({scope:'own',view:'sessions'}))); addLink(actions, 'tasks', 'View Tasks', actorArgs(actor.principal)); addLink(actions, 'usage', 'View Usage', actorArgs(actor.principal)); addLink(actions, 'audit', 'View Audit', {actor: actor.principal}); d.append(actions);
+    d.append(accessPanel(actor.access));
     d.append(make('h3','Known clients'), table(actor.clients, [['Client',r => code(r.client)], ['Evidence',r => [r.current && 'Current',r.configured && 'Configured',r.signIn && 'Sign-in',r.observed && 'Observed'].filter(Boolean).join(' · ')]], 'Known clients'));
     d.append(make('h3','Observed deployments'), table(actor.deployments, [['Server',r => button(r.server, () => setState(serverArgs(r.server)), 'link')], ['Deployment',r => code(r.deployment)], ['Participation',r => [r.owner && 'Owner',r.initiator && 'Initiator'].filter(Boolean).join(' · ')]], 'Observed deployments'));
     if (actor.participationTruncated) d.append(make('p','Participation list is limited to its bounded sample. Follow Tasks for additional records.','muted'));
@@ -232,8 +305,8 @@ dl { display: grid; grid-template-columns: minmax(110px, 170px) minmax(0, 1fr); 
       } else if (state.view === 'servers') {
         el('coverage').textContent += ' · Observed deployments within the selected scope.';
         area.append(table(loaded,[['Server',r=>button(r.server,()=>setState(serverArgs(r.server)),'link')],['Deployment',r=>compact(r.deployment)],['Visible Tasks',r=>r.tasks],['Work',r=>available.has('tasks')?button('View Tasks',()=>open('tasks',{scope:state.scope,server:r.server})):'—']],'Observed deployments'));
-      } else if (state.principal && loaded.length === 1) area.append(actorDetail(loaded[0]));
-      else area.append(table(loaded,[['Name',r=>button(r.displayName,()=>setState(actorArgs(r.principal)),'link')],['Principal',r=>compact(r.principal)],['Kind',r=>human(r.kind)],['Evidence',r=>[r.signedIn&&'Signed in',r.recorded&&'Recorded',r.configured&&'Configured'].filter(Boolean).join(' · ')||'Current principal']],'Principals'));
+      } else if ((state.principal || state.scope === 'own') && loaded.length === 1) area.append(actorDetail(loaded[0]));
+      else area.append(table(loaded,[['Name',r=>button(r.displayName,()=>setState(actorArgs(r.principal)),'link')],['Principal',r=>compact(r.principal)],['Roles',r=>roleNames(r.access)],['Kind',r=>human(r.kind)],['Evidence',r=>[r.signedIn&&'Signed in',r.recorded&&'Recorded',r.configured&&'Configured'].filter(Boolean).join(' · ')||'Current principal']],'Principals'));
     } else if (page === 'tasks') {
       el('coverage').textContent += ` · ${coverage[result.coverage] || 'Coverage unavailable.'}`;
       if (state.task && loaded.length === 1) area.append(taskDetail(loaded[0])); else area.append(table(loaded,taskCols,'Tasks'));

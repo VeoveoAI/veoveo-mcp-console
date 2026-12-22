@@ -289,8 +289,8 @@ in both host themes.
 | `overview` | See the scope, coverage, totals and recent work together. | Follow the supporting records in the Apps the caller may use. |
 
 Each page's typed App-only tool calls `GET /admin/{profile}/console/{page}`
-with the SDK's caller-bound Hub bearer. Its separate read permission carries
-Sensitive risk. The Hub admits the exact signed App and current caller for
+with the SDK's caller-bound Hub bearer. Each has a separate ordinary read
+permission for personal activity. The Hub admits the exact signed App and current caller for
 that surface. Tenant scope additionally requires the identity provider's
 administrator role and one held installation role that allows the bound
 App's exact Read permission with Sensitive, Administer, and all effective
@@ -305,6 +305,13 @@ selection and cursor. The interface distinguishes a successful empty
 answer from missing coverage or a failed read. The history of a Task
 cannot restore a grant or prolong its route. No view requests a Task's
 input, result or private conversation to populate its list.
+
+Actors opens the reader's own access summary. Tenant directory rows show
+installation roles alongside the principal. A detail groups declared permissions
+by selected server and lets readers filter by name, risk and grant. Show where
+the role comes from, what the Hub could verify and when a separate grant is
+required. Leave missing coverage explicit. Only the Hub evaluates grants.
+No controls change access, and the browser never receives a control-plane document.
 
 **Attribution.** A principal holds authority. An actor is a participant in
 an observed operation. A client, server, deployment, Computer, agent session

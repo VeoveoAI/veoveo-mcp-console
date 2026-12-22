@@ -41,7 +41,7 @@ impl Page {
     }
     fn description(self) -> &'static str {
         match self {
-            Self::Actors => "Explore known identities and observed deployments.",
+            Self::Actors => "Explore your roles, permissions, sessions and observed deployments.",
             Self::Tasks => "Inspect observed Task metadata and relationships.",
             Self::Usage => "Explore daily usage by principal, server and kind.",
             Self::Overview => "Review recent Tasks and today's usage.",

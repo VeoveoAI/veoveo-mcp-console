@@ -1004,6 +1004,11 @@ async fn operational_apps_and_reads_require_independent_permissions() {
         assert_location_bridge(html);
         assert!(html.contains(&format!("const page = '{page}'")));
         assert!(html.contains("veoveoApp.onToolInput"));
+        if page == "actors" {
+            assert!(html.contains("accessPanel(actor.access)"));
+            assert!(html.contains("Search permissions"));
+            assert!(html.contains("roleNames(r.access)"));
+        }
         assert!(!html.contains("<form"));
         for (other, _) in pages.into_iter().filter(|(other, _)| *other != page) {
             let response = reader

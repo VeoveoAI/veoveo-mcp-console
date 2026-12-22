@@ -116,11 +116,12 @@ impl PermissionDefinition for ConsolePermission {
 
     fn risks(self) -> &'static [Risk] {
         match self {
-            Self::Use => &[],
+            Self::Use
+            | Self::ActorsRead
+            | Self::TasksRead
+            | Self::UsageRead
+            | Self::OverviewRead => &[],
             Self::LogsRead | Self::AuditRead => &[Risk::Sensitive, Risk::Administer],
-            Self::ActorsRead | Self::TasksRead | Self::UsageRead | Self::OverviewRead => {
-                &[Risk::Sensitive]
-            }
         }
     }
 }
@@ -128,6 +129,19 @@ impl PermissionDefinition for ConsolePermission {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn personal_reads_and_administrative_views_are_distinct() {
+        use ConsolePermission::*;
+        for view in [ActorsRead, TasksRead, UsageRead, OverviewRead] {
+            assert_eq!(view.access(), Access::Read);
+            assert!(view.risks().is_empty());
+        }
+        for view in [AuditRead, LogsRead] {
+            assert_eq!(view.risks(), &[Risk::Sensitive, Risk::Administer]);
+        }
+        assert_eq!(Use.access(), Access::Write);
+    }
 
     #[test]
     fn the_permission_and_scope_derive_from_the_slug() {
